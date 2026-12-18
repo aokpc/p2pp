@@ -4,7 +4,8 @@ import { roomId, productProof } from "./auth.mjs";
 import { PeerSession } from "./peer.mjs";
 
 export class SignalingClient {
-  constructor({ config, resolver, log = console }) {
+  constructor({ config, resolver, log = console, pingTimeoutMs = 120_000 }) {
+    this.pingTimeoutMs = pingTimeoutMs;
     this.config = config;
     this.resolver = resolver;
     this.log = log;
@@ -33,6 +34,14 @@ export class SignalingClient {
     const ws = new WebSocket(this.url);
     this.ws = ws;
     let authed = false;
+    let lastPingAt = Date.now();
+    const watchdog = setInterval(() => {
+      if (authed && Date.now() - lastPingAt > this.pingTimeoutMs) {
+        this.log.error?.("signaling ping timeout, reconnecting");
+        ws.terminate(); // close ハンドラが再接続する
+      }
+    }, Math.min(5000, this.pingTimeoutMs));
+    watchdog.unref?.();
 
     ws.on("message", async (data) => {
       let msg;
@@ -53,8 +62,12 @@ export class SignalingClient {
             ws.send(JSON.stringify({ type: "auth", proof }));
             break;
           }
+          case "ping":
+            lastPingAt = Date.now(); // pong は送らない
+            break;
           case "auth-ok":
             authed = true;
+            lastPingAt = Date.now();
             this.backoffMs = 1000;
             this.log.info?.("signaling authenticated, waiting for sessions");
             break;
@@ -85,9 +98,9 @@ export class SignalingClient {
       }
     });
 
-    ws.on("ping", () => ws.pong());
     ws.on("error", (err) => this.log.error?.("signaling ws error", err.message));
     ws.on("close", (code) => {
+      clearInterval(watchdog);
       this.log.info?.(`signaling closed code=${code} authed=${authed}`);
       if (this.stopped) return;
       const delay = Math.min(this.backoffMs, 30_000) * (0.8 + Math.random() * 0.4);

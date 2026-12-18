@@ -19,6 +19,19 @@ export class Room {
     return envInt(this.env, "CONNECT_MAX_MS", 30000);
   }
 
+  pingMs() {
+    return envInt(this.env, "ROOM_PING_MS", 60000);
+  }
+
+  // agent 常駐 WS へ毎分 ping（pong は求めない）。agent は2分以上
+  // ping が来なければ死活不良として再接続する。
+  async alarm() {
+    const server = this.authedServer();
+    if (!server) return;
+    this.sendJson(server, { type: "ping" });
+    await this.ctx.storage.setAlarm(Date.now() + this.pingMs());
+  }
+
   async fetch(request) {
     const url = new URL(request.url);
     const role = url.searchParams.get("role");
@@ -156,6 +169,7 @@ export class Room {
         }
       }
       this.sendJson(ws, { type: "auth-ok" });
+      this.ctx.storage.setAlarm(Date.now() + this.pingMs()).catch(() => {});
       // 待機中 connect に通知
       for (const c of this.sockets("connect")) {
         const a = c.deserializeAttachment();

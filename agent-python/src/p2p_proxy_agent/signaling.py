@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import random
+import time
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +38,9 @@ class _Peer:
         self.local_fp = ""
 
 
+PING_TIMEOUT_SEC = 120.0  # CF の毎分 ping が2分以上来なければ再接続
+
+
 class SignalingClient:
     def __init__(self, cfg: AgentConfig, config_dir: Path) -> None:
         self.cfg = cfg
@@ -45,6 +49,7 @@ class SignalingClient:
         self.peers: dict[str, _Peer] = {}
         self._ws: Any = None
         self._send_lock = asyncio.Lock()
+        self._last_ping = 0.0
 
     @property
     def url(self) -> str:
@@ -68,13 +73,18 @@ class SignalingClient:
     async def _connect_once(self) -> None:
         log.info("connecting to %s", self.url)
         async with websockets.connect(
-            self.url, max_size=64 * 1024, ping_interval=30, ping_timeout=20
+            self.url, max_size=64 * 1024, ping_interval=None
         ) as ws:
             self._ws = ws
             await self._authenticate(ws)
+            self._last_ping = time.monotonic()
             log.info("signaling authenticated (room=%s…)", self.room[:8])
-            async for raw in ws:
-                await self._handle_message(raw)
+            watchdog = asyncio.create_task(self._ping_watchdog(ws))
+            try:
+                async for raw in ws:
+                    await self._handle_message(raw)
+            finally:
+                watchdog.cancel()
 
     async def _authenticate(self, ws: Any) -> None:
         raw = await asyncio.wait_for(ws.recv(), timeout=10)
@@ -90,6 +100,14 @@ class SignalingClient:
         if msg.get("type") != "auth-ok":
             raise RuntimeError(f"auth failed: {msg}")
 
+    async def _ping_watchdog(self, ws: Any) -> None:
+        while True:
+            await asyncio.sleep(5)
+            if time.monotonic() - self._last_ping > PING_TIMEOUT_SEC:
+                log.warning("signaling ping timeout, reconnecting")
+                await ws.close()
+                return
+
     async def _send(self, obj: dict) -> None:
         if self._ws is None:
             return
@@ -104,7 +122,9 @@ class SignalingClient:
             return
         type_ = msg.get("type")
         session_id = str(msg.get("sessionId", ""))
-        if type_ == "offer":
+        if type_ == "ping":
+            self._last_ping = time.monotonic()  # pong は送らない
+        elif type_ == "offer":
             await self._handle_offer(session_id, str(msg.get("sdp", "")))
         elif type_ == "ice":
             await self._handle_ice(session_id, msg.get("candidate"))

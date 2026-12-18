@@ -445,3 +445,12 @@ test("デモ制限: 5分切断（短縮 env で検証）と残り時間通知", 
     assert.ok(notices.length >= 2, `demo-time notices: ${notices.length}`);
   } finally { await mf.dispose(); }
 });
+
+test("Room: server へ ping を周期送信する", async () => {
+  const mf = await startWorker({ ROOM_PING_MS: "200" });
+  try {
+    const { client } = await authed(mf, `/server/${ROOM_ID}`, "server", ROOM_ID);
+    await client.waitJson("ping", 3000);
+    client.close();
+  } finally { await mf.dispose(); }
+});
