@@ -2,8 +2,8 @@
 /* P2P Web Proxy コントロールページ（親ページ）
  * 接続保持（シグナリングWS / RTCDataChannel / デモWS）と、
  * 表示オリジンSW（ブリッジ経由）からのリクエスト中継を担う。
- * product key は localStorage に保存して次回入力を省く（公開識別子扱い）。
- * agent secret はメモリ上のみ。localStorage等には保存しない。 */
+ * 入力済みの agent名・agent secret・product key は localStorage に保存して
+ * 次回入力を省く（圭介の指示による）。 */
 
 const _qs = new URLSearchParams(location.search);
 const VIEW_ORIGIN =
@@ -398,16 +398,25 @@ function setConnectedUi(connected) {
   els.modeDemo.disabled = connected || connecting;
   if (connected) els.reconnectBtn.hidden = true;
 }
-const PRODUCT_KEY_STORAGE = "p2p-proxy.productKey";
-function loadSavedProductKey() {
-  try { return localStorage.getItem(PRODUCT_KEY_STORAGE) || ""; }
+const STORAGE_KEYS = {
+  agentName: "p2p-proxy.agentName",
+  agentSecret: "p2p-proxy.agentSecret",
+  productKey: "p2p-proxy.productKey",
+};
+function loadSaved(field) {
+  try { return localStorage.getItem(STORAGE_KEYS[field]) || ""; }
   catch (e) { return ""; }
 }
-function saveProductKey(value) {
+function saveField(field, value) {
   try {
-    if (value) localStorage.setItem(PRODUCT_KEY_STORAGE, value);
-    else localStorage.removeItem(PRODUCT_KEY_STORAGE);
+    if (value) localStorage.setItem(STORAGE_KEYS[field], value);
+    else localStorage.removeItem(STORAGE_KEYS[field]);
   } catch (e) { /* 保存不可でも接続は続行 */ }
+}
+function restoreSavedInputs() {
+  els.agentName.value = loadSaved("agentName");
+  els.agentSecret.value = loadSaved("agentSecret");
+  els.productKey.value = loadSaved("productKey");
 }
 function clearKeyInputs() {
   els.agentSecret.value = "";
@@ -748,7 +757,9 @@ async function startConnect() {
       setStatus("product keyを入力してください", "err");
       return;
     }
-    saveProductKey(secrets.productKey);
+    saveField("agentName", secrets.agentName);
+    saveField("agentSecret", secrets.agentSecret);
+    saveField("productKey", secrets.productKey);
   }
   connecting = true;
   setConnectedUi(false);
@@ -781,10 +792,12 @@ els.reconnectBtn.addEventListener("click", () => {
 });
 els.disconnectBtn.addEventListener("click", () => {
   teardownTransport("disconnected", "切断しました", false);
-  els.productKey.value = loadSavedProductKey();
+  restoreSavedInputs();
   setStatus("未接続");
 });
-els.productKey.addEventListener("change", () => saveProductKey(els.productKey.value));
+els.agentName.addEventListener("change", () => saveField("agentName", els.agentName.value.trim()));
+els.agentSecret.addEventListener("change", () => saveField("agentSecret", els.agentSecret.value));
+els.productKey.addEventListener("change", () => saveField("productKey", els.productKey.value));
 
 function normalizeUrl(input) {
   let url = input.trim();
@@ -818,6 +831,6 @@ els.reloadBtn.addEventListener("click", () => {
   if (currentTargetUrl) navigate(currentTargetUrl);
 });
 
-els.productKey.value = loadSavedProductKey();
+restoreSavedInputs();
 setMode("prod");
 setStatus("未接続");

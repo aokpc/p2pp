@@ -6,7 +6,8 @@ const R = self.ProxyRewrite;
 const VIEW_ORIGIN = self.location.origin;
 const REWRITE_LIMIT = 8 * 1024 * 1024; // 書き換え全量バッファ上限
 const STATIC_PATHS = new Set([
-  "/", "/index.html", "/fallback.html", "/bridge.html", "/bridge.js",
+  "/", "/index.html", "/index", "/fallback.html", "/fallback",
+  "/bridge.html", "/bridge", "/bridge.js",
   "/sw.js", "/hook.js", "/rewrite.js", "/favicon.ico", "/_headers", "/_redirects",
 ]);
 
@@ -40,7 +41,9 @@ self.addEventListener("message", (event) => {
 
   if (d.kind === "bridge-connect") {
     // ブリッジページからのみ受け付ける
-    if (!sourceUrl || sourceUrl.origin !== VIEW_ORIGIN || sourceUrl.pathname !== "/bridge.html") return;
+    // Pages の clean URL で /bridge.html は /bridge に 308 されるため両方許可
+    if (!sourceUrl || sourceUrl.origin !== VIEW_ORIGIN ||
+        (sourceUrl.pathname !== "/bridge.html" && sourceUrl.pathname !== "/bridge")) return;
     if (!event.ports || !event.ports[0]) return;
     bridgePort = event.ports[0];
     controlOrigin = d.controlOrigin || null;
