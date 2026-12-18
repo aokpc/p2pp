@@ -65,7 +65,7 @@ Cloudflare Worker（workers.dev）は WebSocket シグナリング（本番）�
   - WS: `p2p-proxy.aokpcgithub.workers.dev`（`/connect`・`/server`・`/demo` のみ。ページ配信はしない）
   `/p/` で配信される対象サイトの JS は表示オリジンで動くため、親ページと同一オリジンだと入力欄・キー類に触れてしまう。
 - SW は表示オリジンのブリッジページ（非表示 iframe）のクライアントとだけ MessageChannel を張り（クライアント URL で判定）、ブリッジが親ページと postMessage（origin 検証付き）で中継する。ブリッジには秘密を置かない。
-- 表示オリジン単一のため全対象サイトが localStorage / IndexedDB を共有する（汚染は許容と決定済み）。Cookie jar は agent 側に置き、表示オリジンには秘密を保存しない。キー類はコントロールオリジンのメモリ上のみに保持し、接続後は入力欄をクリアする。
+- 表示オリジン単一のため全対象サイトが localStorage / IndexedDB を共有する（汚染は許容と決定済み）。Cookie jar は agent 側に置き、表示オリジンには秘密を保存しない。product key はコントロールオリジンの localStorage に保存して次回入力を省く（公開識別子扱い）。agent secret はメモリ上のみに保持し、接続後は入力欄をクリアする。
 
 ## 3. Cloudflare Worker
 
