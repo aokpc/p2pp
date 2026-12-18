@@ -4,6 +4,10 @@ importScripts("/rewrite.js");
 
 const R = self.ProxyRewrite;
 const VIEW_ORIGIN = self.location.origin;
+// Safari の SW では DecompressionStream が使えない場合がある。その場合は
+// 圧縮を要求せず identity で受け、旧 agent（復号なし）でも文字化けしないようにする
+const ACCEPT_ENCODING =
+  typeof DecompressionStream !== "undefined" ? "gzip, deflate" : "identity";
 const REWRITE_LIMIT = 8 * 1024 * 1024; // 書き換え全量バッファ上限
 const STATIC_PATHS = new Set([
   "/", "/index.html", "/index", "/fallback.html", "/fallback",
@@ -174,7 +178,7 @@ async function proxyRequest(event, targetUrl) {
         lk === "proxy-connection" || lk === "te" || lk === "trailer" ||
         lk === "transfer-encoding" || lk === "upgrade") continue;
     if (lk === "accept-encoding") {
-      headers.push([k, "gzip, deflate"]);
+      headers.push([k, ACCEPT_ENCODING]);
       continue;
     }
     if (lk === "referer") {
@@ -194,7 +198,7 @@ async function proxyRequest(event, targetUrl) {
     headers.push([k, v]);
   }
   if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
-    headers.push(["accept-encoding", "gzip, deflate"]);
+    headers.push(["accept-encoding", ACCEPT_ENCODING]);
   }
   // Referer は headers に現れないことがあるため request.referrer から補う
   if (!headers.some(([k]) => k.toLowerCase() === "referer") && req.referrer) {
