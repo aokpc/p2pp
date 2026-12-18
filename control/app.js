@@ -139,8 +139,6 @@ function allocStream(kind, port) {
     closed: false,
   };
   streams.set(id, st);
-  // 受信側クレジットを明示的に付与
-  sendFrame(encodeFrame(id, T.WINDOW_UPDATE, u32be(INITIAL_CREDIT)));
   return st;
 }
 function u32be(n) {
@@ -649,6 +647,9 @@ function handleProxyRequest(msg, port) {
     url: msg.url,
     headers: msg.headers || [],
   }));
+  // 受信側クレジットを明示的に付与（HEAD の後。先送りすると agent が
+  // unknown-stream で RST する場合がある）
+  sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(INITIAL_CREDIT)));
   port.onmessage = (ev) => {
     const m = ev.data || {};
     if (m.t === "req-data" && m.chunk) {
@@ -680,6 +681,7 @@ function handleWsOpen(msg, port) {
     protocols: msg.protocols || [],
     headers: msg.headers || [],
   }));
+  sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(INITIAL_CREDIT)));
   port.onmessage = (ev) => {
     const m = ev.data || {};
     if (m.t === "ws-msg") {

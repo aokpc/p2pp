@@ -63,6 +63,7 @@ class Session:
         self._peer_nonce: str | None = None
         self._pending_proof: str | None = None
         self._streams: dict[int, _Stream] = {}
+        self._pending_credit: dict[int, int] = {}  # HEAD 前に届いた WINDOW_UPDATE
         self._auth_task: asyncio.Task | None = None
 
     # --- ライフサイクル ---------------------------------------------------
@@ -155,7 +156,18 @@ class Session:
         elif frame.type == framing.WS_OPEN and stream is None:
             self._start_ws_stream(frame)
         elif stream is None:
-            await self._send_rst(frame.stream_id, "unknown-stream", "no such stream")
+            # HEAD より先に届く WINDOW_UPDATE（コントロール側が初期クレジットを
+            # 先送りする）と RST はエラーにしない。クレジットは保持して
+            # ストリーム作成時に適用する。
+            if frame.type == framing.WINDOW_UPDATE and len(frame.payload) == 4:
+                amount = int.from_bytes(frame.payload, "big")
+                self._pending_credit[frame.stream_id] = (
+                    self._pending_credit.get(frame.stream_id, 0) + amount
+                )
+            elif frame.type == framing.RST:
+                self._pending_credit.pop(frame.stream_id, None)
+            else:
+                await self._send_rst(frame.stream_id, "unknown-stream", "no such stream")
         elif frame.type == framing.DATA:
             stream.body_queue.put_nowait(frame.payload)
         elif frame.type == framing.EOF:
@@ -234,6 +246,7 @@ class Session:
             )
             return None
         stream = _Stream(frame.stream_id, kind)
+        stream.credit_out += self._pending_credit.pop(frame.stream_id, 0)
         self._streams[frame.stream_id] = stream
         return stream
 

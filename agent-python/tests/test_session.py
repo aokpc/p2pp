@@ -180,6 +180,17 @@ class TestSessionRelay(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(head.json()["status"], 200)
         self.assertEqual(data, b"hello world")
 
+    async def test_window_update_before_head(self):
+        # コントロール側が初期クレジットを HEAD より先に送っても
+        # unknown-stream で RST しないこと
+        await self.session.handle_message(
+            framing.encode(1, framing.WINDOW_UPDATE, (256 * 1024).to_bytes(4, "big"))
+        )
+        head, data, rst = await self.request(1, "GET", "/hello")
+        self.assertIsNone(rst)
+        self.assertEqual(head.json()["status"], 200)
+        self.assertEqual(data, b"hello world")
+
     async def test_post_echo(self):
         head, data, rst = await self.request(1, "POST", "/echo", body=b"ping-pong")
         self.assertIsNone(rst)
