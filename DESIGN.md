@@ -87,7 +87,7 @@ Worker 単体はステートレスで connect と server が同じ isolate に�
 
 - server は room あたり1接続。同一 room への再登録は旧接続を切断して置き換える。
 - connect は複数同時可。接続ごとに `sessionId` を発行し、シグナリングメッセージは sessionId 宛てにルーティングする。agent は session ごとに PeerConnection を生成する。
-- connect 側 WS は、認証完了から **30秒** で Worker 側から切断する（シグナリング専用。DataChannel は継続する）。server 側 WS は常駐し、新規 session の通知を受ける。
+- connect 側 WS は、認証完了から **30秒** で Worker 側から切断する（シグナリング専用。DataChannel は継続する）。server 側 WS は常駐し、新規 session の通知を受ける。Room DO は認証済み server へ毎分 `{"type":"ping"}` を送り（pong 不要、DO alarm 駆動）、agent は2分以上 ping を受信できなければ WS を切って再接続する。
 - 認証（§5.2）完了前のメッセージは破棄し、認証タイムアウト（5秒）で切断する。
 - シグナリングメッセージ上限 64KiB、レート制限は IP 単位（接続試行回数）でかける。
 
