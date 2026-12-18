@@ -149,6 +149,27 @@ async function proxyRequest(event, targetUrl) {
   const req = event.request;
   const isDocument = req.destination === "document" || req.destination === "iframe";
 
+  // Google検索の reCAPTCHA(/sorry/) 回避: 基本HTML版(gbv=1)で開く
+  try {
+    const tu = new URL(targetUrl);
+    const isGoogle = /(^|\.)google\.[a-z.]+$/.test(tu.hostname);
+    if (isGoogle && isDocument && tu.pathname === "/sorry/") {
+      const cont = tu.searchParams.get("continue") || "";
+      let q = "";
+      try { q = new URL(cont).searchParams.get("q") || ""; } catch { /* ignore */ }
+      const dest = "https://www.google.com/search?gbv=1&q=" + encodeURIComponent(q);
+      return new Response(null, {
+        status: 302,
+        headers: { Location: R.proxyPath(dest) },
+      });
+    }
+    if (isGoogle && isDocument && tu.pathname === "/search" &&
+        !tu.searchParams.has("gbv")) {
+      tu.searchParams.set("gbv", "1");
+      targetUrl = tu.toString();
+    }
+  } catch { /* ignore */ }
+
   // reCAPTCHA 抑制: スクリプト/iframe/API を中継せずスタブを返す
   try {
     const tu = new URL(targetUrl);
