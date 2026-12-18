@@ -822,8 +822,17 @@ function navigate(url) {
   currentTargetUrl = url;
   els.urlBar.value = url;
   if (!bridgeReady) {
-    // SW 未有効のまま遷移すると fallback ページになるため保留する
+    // SW 未有効のまま遷移すると fallback ページになるため保留する。
+    // ただし bridge-ready が来ないまま固まらないよう数秒で強制遷移する
     pendingNavUrl = url;
+    setStatus("表示側の準備待ち…", "");
+    setTimeout(() => {
+      if (!bridgeReady && pendingNavUrl === url) {
+        pendingNavUrl = null;
+        bridgeReady = true; // 以降は通常遷移
+        navigate(url);
+      }
+    }, 4000);
     return;
   }
   try {

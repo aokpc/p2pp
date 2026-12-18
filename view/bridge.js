@@ -46,11 +46,14 @@
       return navigator.serviceWorker.ready;
     }
     return new Promise(function (resolve) {
-      worker.addEventListener("statechange", function () {
-        if (worker.state === "activated" || worker.state === "redundant") {
-          resolve(registration);
-        }
-      });
+      var done = false;
+      var finish = function () { if (!done) { done = true; resolve(registration); } };
+      var check = function () {
+        if (worker.state === "activated" || worker.state === "redundant") finish();
+      };
+      worker.addEventListener("statechange", check);
+      check(); // リスナー登録前に遷移していた場合の取りこぼし防止
+      setTimeout(finish, 3000); // 有効化が進まない場合は旧 SW で接続する
     });
   }
 
