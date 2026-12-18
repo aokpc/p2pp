@@ -465,6 +465,37 @@
     return origWindowOpen.apply(window, arguments);
   };
 
+  // ---- reCAPTCHA 抑制 ----
+  // grecaptcha スタブを先に置き、本体スクリプト（SWでも遮断）が来なくても
+  // サイト側コードがエラーで止まらないようにする。トークンは空。
+  try {
+    var widgetSeq = 0;
+    var recaptchaStub = {
+      ready: function (cb) { if (typeof cb === "function") setTimeout(cb, 0); },
+      render: function (container, params) {
+        if (params && typeof params.callback === "function") {
+          setTimeout(function () { params.callback(""); }, 0);
+        }
+        return widgetSeq++;
+      },
+      execute: function () { return Promise.resolve(""); },
+      getResponse: function () { return ""; },
+      reset: function () {},
+    };
+    recaptchaStub.enterprise = recaptchaStub;
+    Object.defineProperty(window, "grecaptcha", {
+      get: function () { return recaptchaStub; },
+      set: function () { /* 本体による上書きを無視 */ },
+      configurable: true,
+    });
+    // バッジ/チャレンジ iframe を隠す
+    var style = document.createElement("style");
+    style.textContent =
+      ".grecaptcha-badge{display:none!important}" +
+      "iframe[src*='recaptcha']{display:none!important}";
+    (document.head || document.documentElement).appendChild(style);
+  } catch (e) { /* ignore */ }
+
   // ---- サイト側 SW 登録の無効化 ----
   // 表示オリジンにサイトの SW が登録されるとプロキシ SW と競合し、
   // オフライン表示や通信断の原因になるため登録を拒否する

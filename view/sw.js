@@ -149,6 +149,26 @@ async function proxyRequest(event, targetUrl) {
   const req = event.request;
   const isDocument = req.destination === "document" || req.destination === "iframe";
 
+  // reCAPTCHA 抑制: スクリプト/iframe/API を中継せずスタブを返す
+  try {
+    const tu = new URL(targetUrl);
+    const isRecaptcha =
+      ((tu.hostname === "www.google.com" || tu.hostname === "www.recaptcha.net" ||
+        tu.hostname === "recaptcha.net") && tu.pathname.startsWith("/recaptcha/")) ||
+      (tu.hostname === "www.gstatic.com" && tu.pathname.startsWith("/recaptcha/"));
+    if (isRecaptcha) {
+      if (req.destination === "script" || tu.pathname.endsWith(".js")) {
+        return new Response("/* recaptcha suppressed */",
+          { status: 200, headers: { "Content-Type": "text/javascript" } });
+      }
+      if (isDocument) {
+        return new Response("<!DOCTYPE html><title></title>",
+          { status: 200, headers: { "Content-Type": "text/html" } });
+      }
+      return new Response(null, { status: 204 });
+    }
+  } catch { /* ignore */ }
+
   if (isDocument) {
     const cid = event.resultingClientId || event.clientId;
     if (cid) clientTargets.set(cid, targetUrl);
