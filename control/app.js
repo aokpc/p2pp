@@ -242,12 +242,7 @@ function onFrame(buf) {
     case T.DATA: {
       const chunk = f.payload.slice(); // 転送用にコピー
       st.port.postMessage({ t: "data", chunk: chunk.buffer }, [chunk.buffer]);
-      // クレジット補充は 64KiB ごとにまとめる（小さい DATA の連打対策）
-      st.creditPending = (st.creditPending || 0) + f.payload.length;
-      if (st.creditPending >= 65536) {
-        sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(st.creditPending)));
-        st.creditPending = 0;
-      }
+      // クレジット補充は SW からの消費通知（consumed）で行う
       break;
     }
     case T.WS_MSG: {
@@ -662,6 +657,12 @@ function handleProxyRequest(msg, port) {
     } else if (m.t === "req-end") {
       st.outEof = true;
       pumpStream(st);
+    } else if (m.t === "consumed" && m.bytes > 0) {
+      st.creditPending = (st.creditPending || 0) + m.bytes;
+      if (st.creditPending >= 65536) {
+        sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(st.creditPending)));
+        st.creditPending = 0;
+      }
     } else if (m.t === "abort") {
       sendFrame(encodeJsonFrame(st.id, T.RST,
         { code: "aborted", message: "client aborted" }));

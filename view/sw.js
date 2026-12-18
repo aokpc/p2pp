@@ -327,6 +327,7 @@ function collectUntil(port, limit) {
         const chunk = new Uint8Array(d.chunk);
         chunks.push(chunk);
         total += chunk.byteLength;
+        try { port.postMessage({ t: "consumed", bytes: chunk.byteLength }); } catch { /* ignore */ }
         if (total > limit) resolve({ complete: false, chunks });
       } else if (d.t === "end") {
         resolve({ complete: true, chunks });
@@ -343,11 +344,30 @@ function streamFromPort(port, prefix) {
   const queue = prefix.slice();
   let ended = false;
   let errored = null;
+  let consumedPending = 0;
+  const reportConsumed = (force) => {
+    if (consumedPending >= 65536 || (force && consumedPending > 0)) {
+      try { port.postMessage({ t: "consumed", bytes: consumedPending }); } catch { /* ignore */ }
+      consumedPending = 0;
+    }
+  };
+  // ブラウザが pull した分だけ enqueue し、消費量を control へ返して
+  // WINDOW_UPDATE の根拠にする（無制限キューイングと先行受信を防ぐ）
   const pump = () => {
     if (!controllerRef) return;
-    while (queue.length) controllerRef.enqueue(queue.shift());
-    if (errored) { try { controllerRef.error(new Error(errored)); } catch { /* ignore */ } }
-    else if (ended) { try { controllerRef.close(); } catch { /* ignore */ } }
+    while (queue.length && controllerRef.desiredSize > 0) {
+      const chunk = queue.shift();
+      controllerRef.enqueue(chunk);
+      consumedPending += chunk.byteLength;
+    }
+    reportConsumed(false);
+    if (!queue.length && errored) {
+      reportConsumed(true);
+      try { controllerRef.error(new Error(errored)); } catch { /* ignore */ }
+    } else if (!queue.length && ended) {
+      reportConsumed(true);
+      try { controllerRef.close(); } catch { /* ignore */ }
+    }
   };
   port.onmessage = (ev) => {
     const d = ev.data || {};
@@ -357,9 +377,10 @@ function streamFromPort(port, prefix) {
     pump();
   };
   return new ReadableStream({
-    start(controller) { controllerRef = controller; pump(); },
+    start(controller) { controllerRef = controller; },
+    pull() { pump(); },
     cancel() {
       try { port.postMessage({ t: "abort" }); } catch { /* ignore */ }
     },
-  });
+  }, { highWaterMark: 4 });
 }

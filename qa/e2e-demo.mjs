@@ -43,6 +43,9 @@ const upstream = http.createServer((req, res) => {
   } else if (u.pathname === "/echo-headers") {
     res.writeHead(200, { "content-type": "application/json", "x-resp-test": "resp-ok" });
     res.end(JSON.stringify(req.headers));
+  } else if (u.pathname === "/big") {
+    res.writeHead(200, { "content-type": "application/octet-stream" });
+    res.end(Buffer.alloc(900 * 1024, 0x62));
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -138,6 +141,13 @@ try {
     String(hdr.req && hdr.req.origin));
   check("referer decoded", hdr.req && String(hdr.req.referer || "").startsWith("http://127.0.0.1:8890"),
     String(hdr.req && hdr.req.referer));
+
+  const bigLen = await frame.locator("body").evaluate(async () => {
+    const r = await fetch("/big");
+    const buf = await r.arrayBuffer();
+    return buf.byteLength;
+  }).catch(() => -1);
+  check("large body credit flow", bigLen === 900 * 1024, String(bigLen));
 
   await frame.locator("#link2").click();
   await frame.locator("h1").filter({ hasText: "page2-content" })
