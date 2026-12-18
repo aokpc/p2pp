@@ -6,3 +6,4 @@ __pycache__/
 agent.config.json
 cookies.json
 *.zip
+!control/downloads/*.zip
