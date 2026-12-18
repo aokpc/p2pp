@@ -146,6 +146,8 @@ try {
   check("response header relayed", hdr.resp === "resp-ok", String(hdr.resp));
   check("accept-encoding normalized", hdr.req && hdr.req["accept-encoding"] === "gzip, deflate", String(hdr.req && hdr.req["accept-encoding"]));
   check("sec-fetch-site dropped", hdr.req && !("sec-fetch-site" in hdr.req));
+  check("user-agent present", !!(hdr.req["user-agent"] || "").length, hdr.req["user-agent"]);
+  check("accept-language present", !!(hdr.req["accept-language"] || "").length, hdr.req["accept-language"]);
   check("origin is page origin", hdr.req && hdr.req.origin === "http://127.0.0.1:8890",
     String(hdr.req && hdr.req.origin));
   check("referer decoded", hdr.req && String(hdr.req.referer || "").startsWith("http://127.0.0.1:8890"),

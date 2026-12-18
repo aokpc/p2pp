@@ -241,6 +241,18 @@ async function proxyRequest(event, targetUrl) {
   if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
     headers.push(["accept-encoding", ACCEPT_ENCODING]);
   }
+  // Safari の SW では User-Agent / Accept-Language が headers に現れないため補う
+  if (!headers.some(([k]) => k.toLowerCase() === "user-agent") && navigator.userAgent) {
+    headers.push(["user-agent", navigator.userAgent]);
+  }
+  if (!headers.some(([k]) => k.toLowerCase() === "accept-language")) {
+    const langs = (navigator.languages && navigator.languages.length)
+      ? navigator.languages : [navigator.language].filter(Boolean);
+    if (langs.length) {
+      headers.push(["accept-language",
+        langs.map((l, i) => i === 0 ? l : `${l};q=${Math.max(0.1, 1 - i * 0.1).toFixed(1)}`).join(",")]);
+    }
+  }
   // Referer は headers に現れないことがあるため request.referrer から補う
   if (!headers.some(([k]) => k.toLowerCase() === "referer") && req.referrer) {
     try {
