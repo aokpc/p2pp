@@ -57,7 +57,7 @@ async function startWorker(extraBindings = {}) {
       ALLOW_IP_FALLBACK: "1",
       DEMO_ALLOW_HTTP: "1",     // テスト専用: ローカル上流への http を許可
       DEMO_ALLOW_PRIVATE: "1",  // テスト専用: localhost 上流を許可
-      DEMO_RATE_BPS: "10485760", // テストでは高速化（既定 32KiB/s は別テストで検証）
+      DEMO_RATE_BPS: "10485760", // テストでは高速化（既定 128KiB/s は別テストで検証）
       ...extraBindings,
     },
   });
@@ -379,17 +379,17 @@ test("デモ制限: 応答 1MiB 打ち切り", async () => {
   } finally { await mf.dispose(); }
 });
 
-test("デモ制限: 256Kbps スロットル実測", async () => {
-  const mf = await startWorker({ DEMO_RATE_BPS: "32768" }); // 設計既定値
+test("デモ制限: 1Mbps スロットル実測", async () => {
+  const mf = await startWorker({ DEMO_RATE_BPS: "131072" }); // 設計既定値
   try {
     const { client } = await authed(mf, "/demo", "demo", "-");
     const start = Date.now();
     const res = demoResponse(await demoRequest(client, 1, {
-      method: "GET", url: `http://localhost:${upstreamPort}/big?n=${32 * 1024}`, headers: [],
+      method: "GET", url: `http://localhost:${upstreamPort}/big?n=${128 * 1024}`, headers: [],
     }));
     const elapsed = Date.now() - start;
-    assert.equal(res.data.length, 32 * 1024);
-    // 先頭8KiBは即時、残り24KiBは 250ms×3 = 750ms 程度かかる
+    assert.equal(res.data.length, 128 * 1024);
+    // 先頭32KiBは即時、残り96KiBは 250ms×3 = 750ms 程度かかる
     assert.ok(elapsed >= 600, `elapsed ${elapsed}ms should be >= 600ms`);
     assert.ok(elapsed < 5000, `elapsed ${elapsed}ms too slow`);
     client.close();

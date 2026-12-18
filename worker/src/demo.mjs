@@ -17,8 +17,8 @@ function limits(env) {
   return {
     responseMax: envInt(env, "DEMO_RESPONSE_MAX_BYTES", 1 * MiB),
     requestMax: envInt(env, "DEMO_REQUEST_MAX_BYTES", 4 * MiB),
-    rateBps: envInt(env, "DEMO_RATE_BPS", 32 * 1024), // 256Kbps
-    chunkBytes: envInt(env, "DEMO_CHUNK_BYTES", 8 * 1024),
+    rateBps: envInt(env, "DEMO_RATE_BPS", 128 * 1024), // 1Mbps
+    chunkBytes: envInt(env, "DEMO_CHUNK_BYTES", 32 * 1024),
     wsMaxBytes: envInt(env, "DEMO_WS_MAX_BYTES", 20 * MiB),
     maxMs: envInt(env, "DEMO_MAX_MS", 5 * 60 * 1000),
     notifyMs: envInt(env, "DEMO_TIME_NOTIFY_MS", 10000),

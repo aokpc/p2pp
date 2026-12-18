@@ -61,7 +61,7 @@ npm test                          # miniflare + node --test
 
 ## 制限値（既定、DESIGN §4/§4.1）
 
-デモ: 応答 1MiB/リクエスト、256Kbps、20MiB/WS、接続5分で切断（4408、残り時間通知あり）、
+デモ: 応答 1MiB/リクエスト、1Mbps、20MiB/WS、接続5分で切断（4408、残り時間通知あり）、
 IP 日次 100MiB・接続20回・同時2（4429）、全体 2GiB/日、https のみ・直接IP/localhost 遮断、
 Cookie 不使用、WS_OPEN 拒否。
 シグナリング: 認証5秒タイムアウト（4401）、connect は認証後30秒で切断（4430）、

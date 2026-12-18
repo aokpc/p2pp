@@ -135,7 +135,7 @@ QA_PROXY= node qa/e2e-demo.mjs
 - `location.href = "https://..."` の直接代入はフックできず、外部遷移で
   SW スコープ外に出る場合がある。
 - HTML 書き換えは正規表現ベース、UTF-8 前提。
-- デモ経路は https のみ、1MiB/リクエスト・256Kbps・5分切断・IP 日次上限あり。
+- デモ経路は https のみ、1MiB/リクエスト・1Mbps・5分切断・IP 日次上限あり。
 - この VM では UDP が EPERM で遮断されており、実ブラウザ⇔agent の
   DataChannel 開通は未検証（シグナリングと認証までは確認済み）。
   実機での確認が必要。
