@@ -834,6 +834,12 @@ function navigate(url) {
     els.view.src = VIEW_ORIGIN + "/p/" + b64urlFromString(url);
   }
 }
+// IME変換確定のEnterで遷移しないようにする
+els.urlBar.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter" && (ev.isComposing || ev.keyCode === 229)) {
+    ev.preventDefault();
+  }
+});
 els.urlForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const url = normalizeUrl(els.urlBar.value);
