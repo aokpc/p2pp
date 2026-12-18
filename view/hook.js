@@ -58,14 +58,24 @@
 
   // 任意の URL 文字列を /p/<b64url(origin)>/<平文パス> 形式（絶対 URL）へ。
   // 不要・不可なら null。
+  var proxyCache = new Map(); // 絶対 URL -> プロキシ URL（YouTube 等の大量属性設定対策）
   function toProxy(raw) {
     if (raw == null) return null;
     var s = String(raw).trim();
     if (!s || s[0] === "#") return null;
     if (SKIP.test(s)) return null;
-    if (s.indexOf("/p/") === 0 && decodeProxyPathname(s.split(/[?#]/)[0])) {
-      return viewOrigin + s; // 既にプロキシ形式（パス絶対）
+    if (s.indexOf(viewOrigin + "/p/") === 0) return s; // 既にプロキシ形式
+    if (s.indexOf("/p/") === 0) return viewOrigin + s;
+    var cached = proxyCache.get(s);
+    if (cached !== undefined) return cached;
+    var result = toProxyUncached(s);
+    if (/^https?:\/\//i.test(s)) {
+      if (proxyCache.size > 4000) proxyCache.clear();
+      proxyCache.set(s, result);
     }
+    return result;
+  }
+  function toProxyUncached(s) {
     var resolved;
     try { resolved = new URL(s, currentTarget); } catch (e) { return null; }
     if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
@@ -102,7 +112,11 @@
     } catch (e) { return null; }
   }
 
+  var lastNavKey = "";
   function notifyNav() {
+    var key = currentTarget + "\n" + (document.title || "");
+    if (key === lastNavKey) return;
+    lastNavKey = key;
     try {
       var c = navigator.serviceWorker && navigator.serviceWorker.controller;
       if (c) c.postMessage({ kind: "nav", url: currentTarget, title: document.title || "" });
@@ -373,8 +387,11 @@
       enumerable: desc.enumerable,
       get: desc.get,
       set: function (v) {
-        var p = toProxy(v);
-        desc.set.call(this, p || v);
+        var p = toProxy(v) || v;
+        var cur = null;
+        try { cur = desc.get ? desc.get.call(this) : null; } catch (e) { /* noop */ }
+        if (cur === p) return;
+        desc.set.call(this, p);
       },
     });
   }
@@ -389,13 +406,25 @@
   wrapUrlProperty(window.HTMLFormElement && HTMLFormElement.prototype, "action");
 
   var URL_ATTRS = { href: 1, src: 1, action: 1, poster: 1, formaction: 1, data: 1, background: 1, cite: 1 };
+  function rewriteSrcset(value) {
+    return String(value).split(",").map(function (part) {
+      var m = part.trim().match(/^(\S+)(\s+.*)?$/);
+      if (!m) return part;
+      var p = toProxy(m[1]);
+      return p ? p + (m[2] || "") : part;
+    }).join(", ");
+  }
   var origSetAttribute = Element.prototype.setAttribute;
   Element.prototype.setAttribute = function (name, value) {
     var lname = String(name).toLowerCase();
     if (URL_ATTRS[lname]) {
       var p = toProxy(value);
       if (p) value = p;
+    } else if (lname === "srcset" || lname === "imagesrcset") {
+      value = rewriteSrcset(value);
     }
+    // 同値設定は MutationObserver / 再読込を誘発するだけなので省略
+    if (this.getAttribute && this.getAttribute(name) === String(value)) return;
     return origSetAttribute.call(this, name, value);
   };
 

@@ -132,7 +132,7 @@ try {
   check("request header relayed", hdr.req && hdr.req["x-req-test"] === "req-ok",
     JSON.stringify(hdr.req && hdr.req["x-req-test"]));
   check("response header relayed", hdr.resp === "resp-ok", String(hdr.resp));
-  check("accept-encoding dropped", hdr.req && !("accept-encoding" in hdr.req));
+  check("accept-encoding normalized", hdr.req && hdr.req["accept-encoding"] === "gzip, deflate, br", String(hdr.req && hdr.req["accept-encoding"]));
   check("sec-fetch-site dropped", hdr.req && !("sec-fetch-site" in hdr.req));
   check("origin is page origin", hdr.req && hdr.req.origin === "http://127.0.0.1:8890",
     String(hdr.req && hdr.req.origin));

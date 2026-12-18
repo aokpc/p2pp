@@ -2,6 +2,7 @@
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import zlib from "node:zlib";
 import WebSocket from "ws";
 import { checkUrl, checkResolved, PolicyError } from "./policy.mjs";
 
@@ -73,7 +74,7 @@ function responseHeaderPairs(res, jar, url) {
       setCookies.push(v);
       continue; // ブラウザへは渡さない
     }
-    if (HOP_BY_HOP.has(key) || key === "content-length") continue;
+    if (HOP_BY_HOP.has(key) || key === "content-length" || key === "content-encoding") continue;
     pairs.push([k, v]);
   }
   if (jar && setCookies.length) jar.storeFromHeaders(setCookies, url);
@@ -106,11 +107,17 @@ export async function startHttpRequest({ method, url: urlStr, headers, policy, r
   });
   const response = new Promise((resolve, reject) => {
     req.once("response", (res) => {
+      // 圧縮本文はここで復号する（SW が組み立てた Response はブラウザが復号しないため）
+      const enc = String(res.headers["content-encoding"] || "").toLowerCase();
+      let body = res;
+      if (enc === "gzip" || enc === "x-gzip") body = res.pipe(zlib.createGunzip());
+      else if (enc === "deflate") body = res.pipe(zlib.createInflate());
+      else if (enc === "br") body = res.pipe(zlib.createBrotliDecompress());
       resolve({
         status: res.statusCode,
         statusText: res.statusMessage ?? "",
         headers: responseHeaderPairs(res, jar, url),
-        res,
+        res: body,
       });
     });
     req.once("error", reject);

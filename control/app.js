@@ -242,8 +242,12 @@ function onFrame(buf) {
     case T.DATA: {
       const chunk = f.payload.slice(); // 転送用にコピー
       st.port.postMessage({ t: "data", chunk: chunk.buffer }, [chunk.buffer]);
-      // SWへ渡したらクレジット補充
-      sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(f.payload.length)));
+      // クレジット補充は 64KiB ごとにまとめる（小さい DATA の連打対策）
+      st.creditPending = (st.creditPending || 0) + f.payload.length;
+      if (st.creditPending >= 65536) {
+        sendFrame(encodeFrame(st.id, T.WINDOW_UPDATE, u32be(st.creditPending)));
+        st.creditPending = 0;
+      }
       break;
     }
     case T.WS_MSG: {

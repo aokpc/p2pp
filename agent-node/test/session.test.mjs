@@ -1,6 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import zlib from "node:zlib";
 import { WebSocketServer } from "ws";
 import { Session } from "../src/session.mjs";
 import { Resolver } from "../src/dns.mjs";
@@ -35,6 +36,9 @@ before(async () => {
         res.writeHead(200, { "content-type": "application/octet-stream" });
         res.end(Buffer.concat(chunks));
       });
+    } else if (req.url === "/gzip") {
+      res.writeHead(200, { "content-type": "text/plain", "content-encoding": "gzip" });
+      res.end(zlib.gzipSync("gzipped hello"));
     } else if (req.url === "/redirect") {
       res.writeHead(302, { location: "/hello" });
       res.end();
@@ -284,4 +288,13 @@ test("WS中継: echo", async () => {
   assert.equal(msg.payload.subarray(1).toString(), "ping-payload");
   ctx.inject(encodeJsonFrame(1, FrameType.WS_CLOSE, { code: 1000, reason: "" }));
   await ctx.waitFor((f) => f.streamId === 1 && f.type === FrameType.WS_CLOSE);
+});
+
+test("gzip 応答は復号して中継する", async () => {
+  const ctx = makeSession();
+  await authenticate(ctx);
+  const r = await httpRequest(ctx, 21, "GET", "/gzip");
+  assert.equal(r.head.status, 200);
+  assert.equal(r.data.toString(), "gzipped hello");
+  assert.ok(!r.head.headers.some(([k]) => k.toLowerCase() === "content-encoding"));
 });

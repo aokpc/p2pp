@@ -160,8 +160,8 @@ async function proxyRequest(event, targetUrl) {
   // - Cookie は agent jar 管理のため送らない
   // - Referer は対象 URL に復号、Origin は「ページの」オリジンに直す
   //   （対象オリジンにするとクロスオリジン fetch で誤る）
-  // - Accept-Encoding は落として identity で受け、HTML/CSS 書き換えを常に可能にする
-  //   （圧縮本文は書き換えできず hook も入らない）
+  // - Accept-Encoding は中継側で復号できる範囲に固定する（zstd 等を除く）。
+  //   復号済み本文が届くため HTML/CSS 書き換えも常に可能。
   // - Sec-Fetch-Site は表示オリジン基準で計算されていて上流には誤りなので落とす
   // - hop-by-hop は中継先で再構成されるため送らない
   const pageTarget = (event.clientId && clientTargets.get(event.clientId)) ||
@@ -169,10 +169,14 @@ async function proxyRequest(event, targetUrl) {
   const headers = [];
   for (const [k, v] of req.headers.entries()) {
     const lk = k.toLowerCase();
-    if (lk === "cookie" || lk === "accept-encoding" || lk === "sec-fetch-site" ||
+    if (lk === "cookie" || lk === "sec-fetch-site" ||
         lk === "host" || lk === "connection" || lk === "keep-alive" ||
         lk === "proxy-connection" || lk === "te" || lk === "trailer" ||
         lk === "transfer-encoding" || lk === "upgrade") continue;
+    if (lk === "accept-encoding") {
+      headers.push([k, "gzip, deflate, br"]);
+      continue;
+    }
     if (lk === "referer") {
       try {
         const ru = new URL(v);
@@ -188,6 +192,9 @@ async function proxyRequest(event, targetUrl) {
       continue;
     }
     headers.push([k, v]);
+  }
+  if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
+    headers.push(["accept-encoding", "gzip, deflate, br"]);
   }
   // Referer は headers に現れないことがあるため request.referrer から補う
   if (!headers.some(([k]) => k.toLowerCase() === "referer") && req.referrer) {
