@@ -46,6 +46,7 @@ const STUN = [
 let mode = "prod"; // "prod" | "demo"
 let bridgeReady = false;
 let pendingNavUrl = null; // bridge 準備前の遷移を保留
+let permalinkUrl = _qs.get("url") || null; // ?url= パーマリンク（接続後に開く）
 let currentTargetUrl = "";
 let urlBarEditing = false;
 
@@ -489,6 +490,8 @@ async function connectProd() {
           const localFp = extractFingerprint(pc.localDescription && pc.localDescription.sdp);
           await startHello(localFp, remoteFp);
           transportReady = true;
+      if (permalinkUrl) { const u = permalinkUrl; permalinkUrl = null; navigate(normalizeUrl(u)); }
+          if (permalinkUrl) { const u = permalinkUrl; permalinkUrl = null; navigate(normalizeUrl(u)); }
           settled = true;
           setStatus("接続中（agent）", "ok");
           setConnectedUi(true);
@@ -837,6 +840,11 @@ function normalizeUrl(input) {
 function navigate(url) {
   currentTargetUrl = url;
   els.urlBar.value = url;
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set("url", url);
+    history.replaceState(null, "", u);
+  } catch { /* ignore */ }
   if (!bridgeReady) {
     // SW 未有効のまま遷移すると fallback ページになるため保留する。
     // ただし bridge-ready が来ないまま固まらないよう数秒で強制遷移する
@@ -887,5 +895,6 @@ els.reloadBtn.addEventListener("click", () => {
 });
 
 restoreSavedInputs();
+if (permalinkUrl) els.urlBar.value = permalinkUrl;
 setMode("prod");
 setStatus("未接続");
