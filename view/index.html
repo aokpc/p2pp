@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P2P Web Proxy 表示オリジン</title>
+<style>body{font-family:sans-serif;max-width:40em;margin:3em auto;padding:0 1em;line-height:1.7}</style>
+</head>
+<body>
+<h1>P2P Web Proxy 表示オリジン</h1>
+<p>ここはプロキシの表示側（iframe 内で対象サイトを表示するオリジン）です。
+単体では使えません。コントロールページから接続して使ってください。</p>
+<p id="sw-status">Service Worker: 確認中…</p>
+<script>
+(function () {
+  var el = document.getElementById("sw-status");
+  if (!("serviceWorker" in navigator)) {
+    el.textContent = "Service Worker: このブラウザは対応していません。";
+    return;
+  }
+  navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
+    return navigator.serviceWorker.ready;
+  }).then(function () {
+    el.textContent = "Service Worker: 登録済み（active）。";
+  }).catch(function (err) {
+    el.textContent = "Service Worker: 登録失敗（" + err + "）";
+  });
+})();
+</script>
+</body>
+</html>

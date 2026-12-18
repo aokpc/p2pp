@@ -1,0 +1,20 @@
+# SW は更新を即時反映させる。iframe 埋め込み（コントロールオリジンから）を妨げる
+# X-Frame-Options / CSP frame-ancestors は付けない。
+/sw.js
+  Cache-Control: no-cache
+  Service-Worker-Allowed: /
+/bridge.html
+  Cache-Control: no-cache
+/bridge.js
+  Cache-Control: no-cache
+/hook.js
+  Cache-Control: no-cache
+/rewrite.js
+  Cache-Control: no-cache
+/index.html
+  Cache-Control: no-cache
+/fallback.html
+  Cache-Control: no-cache
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer

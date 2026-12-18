@@ -1,0 +1,4 @@
+# ローカル開発用: このファイルを .dev.vars にコピーして値を入れる（.dev.vars はコミットしない）
+PRODUCT_KEY=replace-me-with-product-key
+# ローカル開発時のみ: CF-Connecting-IP が無い接続を 127.0.0.1 扱いにする
+ALLOW_IP_FALLBACK=1

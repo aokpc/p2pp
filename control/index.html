@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P2P Web Proxy</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header id="bar">
+  <div class="row" id="conn-row">
+    <div class="mode-switch" role="tablist" aria-label="モード">
+      <button type="button" id="mode-prod" class="mode active">本番</button>
+      <button type="button" id="mode-demo" class="mode">デモ</button>
+    </div>
+    <form id="conn-form" autocomplete="off">
+      <span id="prod-fields">
+        <input id="agent-name" type="text" placeholder="agent名" aria-label="agent名">
+        <input id="agent-secret" type="password" placeholder="agent secret" aria-label="agent secret">
+      </span>
+      <input id="product-key" type="password" placeholder="product key" aria-label="product key">
+      <button type="submit" id="connect-btn">接続</button>
+      <button type="button" id="disconnect-btn" hidden>切断</button>
+      <button type="button" id="reconnect-btn" hidden>再接続</button>
+    </form>
+    <span id="status" class="status">未接続</span>
+    <span id="demo-time" class="demo-time" hidden></span>
+  </div>
+  <div class="row" id="nav-row">
+    <button type="button" id="back-btn" title="戻る" aria-label="戻る">←</button>
+    <button type="button" id="forward-btn" title="進む" aria-label="進む">→</button>
+    <button type="button" id="reload-btn" title="再読込" aria-label="再読込">↻</button>
+    <form id="url-form">
+      <input id="url-bar" type="text" placeholder="URLを入力" aria-label="URL" spellcheck="false">
+    </form>
+  </div>
+</header>
+<main>
+  <iframe id="view" title="表示" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads allow-same-origin"></iframe>
+</main>
+<iframe id="bridge" title="bridge" hidden aria-hidden="true"></iframe>
+<script src="/config.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

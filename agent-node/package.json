@@ -1,0 +1,17 @@
+{
+  "name": "p2p-web-proxy-agent-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "P2P web proxy agent (Node.js / werift)",
+  "bin": { "p2p-proxy-agent": "bin/agent.mjs" },
+  "scripts": {
+    "start": "node bin/agent.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "werift": "^0.29.4",
+    "ws": "^8.18.0"
+  }
+}

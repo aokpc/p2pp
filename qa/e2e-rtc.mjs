@@ -1,0 +1,159 @@
+// 統合QA: Worker(miniflare) + control + view(SW) + デモ経路を実ブラウザで確認する。
+// 実行: QA_PROXY= node qa/e2e-demo.mjs
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { spawn } from "node:child_process";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const requireFromWorker = createRequire(root + "/worker/package.json");
+const { Miniflare } = requireFromWorker("miniflare");
+const { launchQaBrowser } = await import(
+  process.env.HOME + "/workspace/browser-ide/scripts/qa-browser.mjs");
+
+const PRODUCT_KEY = "test-product-key";
+const results = [];
+const check = (name, ok, extra = "") => {
+  results.push([name, ok, extra]);
+  console.log((ok ? "PASS" : "FAIL") + " " + name + (extra ? " " + extra : ""));
+};
+
+// 上流サイト
+const upstream = http.createServer((req, res) => {
+  const u = new URL(req.url, "http://x");
+  if (u.pathname === "/") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<!doctype html><title>UpstreamTop</title>
+      <link rel="stylesheet" href="/style.css">
+      <h1 id="h">hello-upstream</h1>
+      <a id="link2" href="/page2">to page2</a>
+      <div id="api">pending</div>
+      <script src="/app.js"></script>`);
+  } else if (u.pathname === "/style.css") {
+    res.writeHead(200, { "content-type": "text/css" });
+    res.end("h1{color:rgb(1,2,3)}");
+  } else if (u.pathname === "/app.js") {
+    res.writeHead(200, { "content-type": "text/javascript" });
+    res.end(`fetch("/api").then(r=>r.text()).then(t=>{
+      document.getElementById("api").textContent = "api:" + t; });`);
+  } else if (u.pathname === "/api") {
+    res.writeHead(200, { "content-type": "text/plain" });
+    res.end("pong");
+  } else if (u.pathname === "/page2") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end("<title>Page2</title><h1>page2-content</h1>");
+  } else { res.writeHead(404); res.end("nf"); }
+});
+await new Promise((r) => upstream.listen(8890, "127.0.0.1", r));
+
+// 静的サーバ（control / view）
+function staticServer(dir, port) {
+  const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
+  const srv = http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x");
+    let p = u.pathname === "/" ? "/index.html" : u.pathname;
+    if (p.startsWith("/p/")) p = "/fallback.html";
+    const file = path.join(dir, p);
+    if (!file.startsWith(dir) || !fs.existsSync(file)) {
+      res.writeHead(404); res.end("nf"); return;
+    }
+    res.writeHead(200, { "content-type": types[path.extname(file)] || "text/plain",
+      "cache-control": "no-cache" });
+    res.end(fs.readFileSync(file));
+  });
+  return new Promise((r) => srv.listen(port, "127.0.0.1", () => r(srv)));
+}
+const controlSrv = await staticServer(root + "/control", 8789);
+const viewSrv = await staticServer(root + "/view", 8788);
+
+// Worker
+const mf = new Miniflare({
+  modules: true,
+  scriptPath: root + "/worker/src/index.mjs",
+  compatibilityDate: "2025-09-01",
+  host: "127.0.0.1", port: 8787,
+  durableObjects: { ROOM: "Room", DEMO_IP: "DemoIp", DEMO_GLOBAL: "DemoGlobal" },
+  bindings: {
+    PRODUCT_KEY,
+    CONTROL_ORIGIN: "http://127.0.0.1:8789",
+    ALLOW_IP_FALLBACK: "1",
+    DEMO_ALLOW_HTTP: "1",
+    DEMO_ALLOW_PRIVATE: "1",
+    DEMO_RATE_BPS: "10485760",
+  },
+});
+await mf.ready;
+
+fs.writeFileSync("/tmp/agent-qa.config.json", JSON.stringify({
+  serverUrl: "ws://127.0.0.1:8787/server",
+  agentName: "qa-agent", agentSecret: "qa-secret-0123456789abcdef",
+  productKey: PRODUCT_KEY,
+  policy: { allowDirectIp: true, allowLocalhost: true, allowLan: false,
+    allowHttp: true, allowPorts: [80, 443] },
+  dns: { mode: "system" }, maxConcurrentStreams: 64, persistCookies: false,
+}));
+const agent = spawn("node",
+  [root + "/agent-node/bin/agent.mjs", "--config", "/tmp/agent-qa.config.json"],
+  { stdio: ["ignore", "pipe", "pipe"] });
+agent.stdout.on("data", (d) => console.log("[agent]", String(d).trim()));
+agent.stderr.on("data", (d) => console.log("[agent-err]", String(d).trim()));
+await new Promise((r) => setTimeout(r, 3000));
+
+const { browser, page } = await launchQaBrowser({ args: ["--disable-features=WebRtcHideLocalIpsWithMdns"] });
+page.on("console", (m) => { if (m.type() === "error") console.log("[console]", m.text()); });
+page.on("pageerror", (e) => console.log("[pageerror]", e.message));
+
+try {
+  await page.goto("http://127.0.0.1:8789/?ws=ws://127.0.0.1:8787&view=http://127.0.0.1:8788");
+  await page.fill("#agent-name", "qa-agent");
+  await page.fill("#agent-secret", "qa-secret-0123456789abcdef");
+  await page.fill("#product-key", PRODUCT_KEY);
+  await page.click("#connect-btn");
+  await page.waitForFunction(
+    () => document.getElementById("status").textContent.includes("接続"),
+    null, { timeout: 30000 }).catch(() => {});
+  const status = await page.textContent("#status");
+  check("rtc connect", /接続中|接続済/.test(status), status);
+
+  await page.fill("#url-bar", "http://127.0.0.1:8890/");
+  await page.press("#url-bar", "Enter");
+
+  const frame = page.frameLocator("#view");
+  await frame.locator("#h").waitFor({ timeout: 15000 });
+  check("iframe html relayed", (await frame.locator("#h").textContent()) === "hello-upstream");
+
+  await page.waitForFunction(() => {
+    const f = document.getElementById("view");
+    return f.contentDocument && f.contentDocument.getElementById("api") &&
+      f.contentDocument.getElementById("api").textContent === "api:pong";
+  }, null, { timeout: 15000 }).catch(() => {});
+  const apiText = await frame.locator("#api").textContent().catch(() => "");
+  check("fetch via proxy", apiText === "api:pong", apiText);
+
+  const color = await frame.locator("#h").evaluate(
+    (el) => getComputedStyle(el).color).catch(() => "");
+  check("css subresource relayed", color === "rgb(1, 2, 3)", color);
+
+  const urlBar = await page.inputValue("#url-bar");
+  check("url bar follows", urlBar.includes("8890"), urlBar);
+
+  await frame.locator("#link2").click();
+  await frame.locator("h1").filter({ hasText: "page2-content" })
+    .waitFor({ timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(3000);
+  console.log("iframe src:", await page.getAttribute("#view", "src"));
+  console.log("frames:", page.frames().map((f) => f.url()));
+  const bodyText = await frame.locator("body").textContent().catch((e) => "ERR " + e.message);
+  console.log("iframe body:", bodyText);
+  const h1 = await frame.locator("h1").textContent().catch(() => "");
+  check("link navigation relayed", h1 === "page2-content", h1);
+} finally {
+  await browser.close().catch(() => {});
+  agent.kill("SIGTERM"); await mf.dispose().catch(() => {});
+  upstream.close(); controlSrv.close(); viewSrv.close();
+}
+const failed = results.filter((r) => !r[1]).length;
+console.log(failed === 0 ? "ALL PASS" : failed + " FAILED");
+process.exit(failed === 0 ? 0 : 1);

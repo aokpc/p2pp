@@ -1,0 +1,30 @@
+name = "p2p-proxy"
+main = "src/index.mjs"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# この Worker は WS のみ担当する（/connect/<roomId> /server/<roomId> /demo）。
+# コントロールページは pages.dev の静的サイト、表示オリジンも pages.dev。
+
+[vars]
+# ブラウザからの connect/demo WS を許可するコントロールオリジン
+CONTROL_ORIGIN = "https://p2p-proxy.pages.dev"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "DEMO_IP"
+class_name = "DemoIp"
+
+[[durable_objects.bindings]]
+name = "DEMO_GLOBAL"
+class_name = "DemoGlobal"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "DemoIp", "DemoGlobal"]
+
+# PRODUCT_KEY は Secret として設定する（コード・toml に書かない）:
+#   npx wrangler secret put PRODUCT_KEY
