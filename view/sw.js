@@ -165,7 +165,7 @@ async function proxyRequest(event, targetUrl) {
       try {
         const ru = new URL(v);
         const rt = R.decodeProxyPath(ru.pathname);
-        headers.push([k, rt || v]);
+        headers.push([k, rt ? rt + ru.search : v]);
       } catch { headers.push([k, v]); }
       continue;
     }
@@ -226,7 +226,12 @@ async function proxyRequest(event, targetUrl) {
   const respHeaders = head.head.headers || [];
   const contentType = (respHeaders.find(([k]) => k.toLowerCase() === "content-type") || [])[1] || "";
   const noBody = req.method === "HEAD" || status === 204 || status === 205 || status === 304;
+  const contentEncoding =
+    (respHeaders.find(([k]) => k.toLowerCase() === "content-encoding") || [])[1] || "";
+  // 圧縮されたまま届いた本文は UTF-8 として読めない（文字化け）ため書き換えず素通しし、
+  // ブラウザに復号させる
   const wantRewrite = !noBody && status >= 200 && status < 300 &&
+    (!contentEncoding || contentEncoding.toLowerCase() === "identity") &&
     (R.isHtmlContentType(contentType) || R.isCssContentType(contentType));
 
   const makeHeaders = (rewritten) =>

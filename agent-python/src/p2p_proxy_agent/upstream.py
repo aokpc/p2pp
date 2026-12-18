@@ -30,7 +30,7 @@ _HOP_BY_HOP = {
     "te", "trailer", "transfer-encoding", "upgrade",
 }
 _REQUEST_DROP = _HOP_BY_HOP | {"host", "content-length", "cookie"}
-_RESPONSE_DROP = _HOP_BY_HOP | {"content-length", "set-cookie"}
+_RESPONSE_DROP = _HOP_BY_HOP | {"content-length", "content-encoding", "set-cookie"}
 
 
 class PinnedResolver(AbstractResolver):
@@ -131,7 +131,8 @@ class UpstreamClient:
             timeout=aiohttp.ClientTimeout(
                 total=None, connect=15, sock_connect=15, sock_read=None
             ),
-            auto_decompress=False,
+            # 復号はここで行う。圧縮本文をそのまま渡すと SW の HTML 書き換えで文字化けする
+            auto_decompress=True,
         )
 
     async def close(self) -> None:

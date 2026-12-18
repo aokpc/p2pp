@@ -29,28 +29,54 @@
 
   var target = window.__PROXY_TARGET__ || {};
   var viewOrigin = target.viewOrigin || location.origin;
-  var currentTarget = target.url || null;
-  if (!currentTarget && location.pathname.indexOf("/p/") === 0) {
-    try { currentTarget = b64urlDecode(location.pathname.slice(3)); } catch (e) { /* ignore */ }
+
+  // /p/<b64url(origin)>/<平文パス> -> 対象 URL（旧形式も可）。不可なら null。
+  function decodeProxyPathname(pathname) {
+    if (!pathname || pathname.indexOf("/p/") !== 0) return null;
+    var rest = pathname.slice(3);
+    var slash = rest.indexOf("/");
+    var enc = slash === -1 ? rest : rest.slice(0, slash);
+    var path = slash === -1 ? "" : rest.slice(slash);
+    if (!enc) return null;
+    try {
+      var decoded = b64urlDecode(enc);
+      var u = new URL(decoded);
+      if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+      if (decoded === u.origin) return u.origin + (path || "/");
+      if (!path) return decoded;
+      return null;
+    } catch (e) { return null; }
   }
-  if (!currentTarget) currentTarget = location.href;
+  function targetFromLocation() {
+    var t = decodeProxyPathname(location.pathname);
+    return t ? t + location.search : null;
+  }
+
+  var currentTarget = target.url || targetFromLocation() || location.href;
 
   var SKIP = /^(?:data|blob|javascript|mailto|tel|sms|about|chrome|view-source|file):/i;
 
-  // 任意の URL 文字列を /p/<base64url> 形式（絶対 URL）へ。不要・不可なら null。
+  // 任意の URL 文字列を /p/<b64url(origin)>/<平文パス> 形式（絶対 URL）へ。
+  // 不要・不可なら null。
   function toProxy(raw) {
     if (raw == null) return null;
     var s = String(raw).trim();
     if (!s || s[0] === "#") return null;
     if (SKIP.test(s)) return null;
-    if (s.indexOf("/p/") === 0) return viewOrigin + s; // 既にプロキシ形式（パス絶対）
+    if (s.indexOf("/p/") === 0 && decodeProxyPathname(s.split(/[?#]/)[0])) {
+      return viewOrigin + s; // 既にプロキシ形式（パス絶対）
+    }
     var resolved;
     try { resolved = new URL(s, currentTarget); } catch (e) { return null; }
     if (resolved.protocol !== "http:" && resolved.protocol !== "https:") return null;
-    if (resolved.origin === viewOrigin && resolved.pathname.indexOf("/p/") === 0) {
-      return resolved.href; // 既にプロキシ形式
+    if (resolved.origin === viewOrigin) {
+      if (decodeProxyPathname(resolved.pathname)) return resolved.href; // 既にプロキシ形式
+      // 表示オリジン直下（/script.js 等）は現在ページのホスト基準として扱う
+      try { resolved = new URL(resolved.pathname + resolved.search, currentTarget); }
+      catch (e) { return null; }
     }
-    return viewOrigin + "/p/" + b64urlEncode(resolved.href) + resolved.hash;
+    return viewOrigin + "/p/" + b64urlEncode(resolved.origin) +
+      resolved.pathname + resolved.search + resolved.hash;
   }
   // 対象 URL としての解決結果（http/https のみ）。不可なら null。
   function resolveTarget(raw) {
@@ -58,10 +84,18 @@
     var s = String(raw).trim();
     if (!s || SKIP.test(s)) return null;
     try {
-      if (s.indexOf("/p/") === 0) return b64urlDecode(s.slice(3).split(/[?#]/)[0]);
+      if (s.indexOf("/p/") === 0) {
+        var t = decodeProxyPathname(s.split(/[?#]/)[0]);
+        if (!t) return null;
+        var q = s.match(/\?[^#]*/);
+        return t + (q ? q[0] : "");
+      }
       var u = new URL(s, currentTarget);
-      if (u.origin === viewOrigin && u.pathname.indexOf("/p/") === 0) {
-        return b64urlDecode(u.pathname.slice(3));
+      if (u.origin === viewOrigin) {
+        var t2 = decodeProxyPathname(u.pathname);
+        if (t2) return t2 + u.search;
+        // 表示オリジン直下は現在ページのホスト基準
+        return new URL(u.pathname + u.search, currentTarget).href;
       }
       if (u.protocol !== "http:" && u.protocol !== "https:") return null;
       return u.href;
@@ -420,9 +454,8 @@
     };
   });
   window.addEventListener("popstate", function () {
-    if (location.pathname.indexOf("/p/") === 0) {
-      try { currentTarget = b64urlDecode(location.pathname.slice(3)); } catch (e) { /* ignore */ }
-    }
+    var t = targetFromLocation();
+    if (t) currentTarget = t;
     notifyNav();
   });
 

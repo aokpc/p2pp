@@ -22,8 +22,18 @@ test("base64url 往復（日本語・記号・長い URL）", () => {
 
 test("proxyPath / decodeProxyPath", () => {
   const p = R.proxyPath("https://example.com/x?y=1");
-  assert.ok(p.startsWith("/p/"));
-  assert.equal(R.decodeProxyPath(p), "https://example.com/x?y=1");
+  // origin のみ base64url、パス・クエリは平文
+  assert.equal(p, "/p/" + R.b64urlEncode("https://example.com") + "/x?y=1");
+  assert.equal(R.decodeProxyPath(p.split("?")[0]), "https://example.com/x");
+  assert.equal(
+    R.proxyPath("https://youtube.com/path/to/file"),
+    "/p/" + R.b64urlEncode("https://youtube.com") + "/path/to/file"
+  );
+  // 旧形式 /p/<base64url(全体URL)> も読める
+  assert.equal(
+    R.decodeProxyPath("/p/" + R.b64urlEncode("https://example.com/old?a=1")),
+    "https://example.com/old?a=1"
+  );
   assert.equal(R.decodeProxyPath("/index.html"), null);
   assert.equal(R.decodeProxyPath("/p/"), null);
   assert.equal(R.decodeProxyPath("/p/not!base64"), null);

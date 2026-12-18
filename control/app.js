@@ -810,7 +810,13 @@ function normalizeUrl(input) {
 function navigate(url) {
   currentTargetUrl = url;
   els.urlBar.value = url;
-  els.view.src = VIEW_ORIGIN + "/p/" + b64urlFromString(url);
+  try {
+    const u = new URL(url);
+    els.view.src = VIEW_ORIGIN + "/p/" + b64urlFromString(u.origin) +
+      u.pathname + u.search + u.hash;
+  } catch {
+    els.view.src = VIEW_ORIGIN + "/p/" + b64urlFromString(url);
+  }
 }
 els.urlForm.addEventListener("submit", (ev) => {
   ev.preventDefault();

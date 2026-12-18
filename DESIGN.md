@@ -39,7 +39,7 @@ Cloudflare Worker（workers.dev）は WebSocket シグナリング（本番）�
 │           （デモ時は /demo WS保持）                        │
 │  非表示iframe: ブリッジページ（表示オリジン）              │
 │ 表示オリジン                                              │
-│  iframe: /p/<base64url(targetURL)> 対象サイト表示         │
+│  iframe: /p/<base64url(origin)>/<平文パス> 対象サイト表示         │
 │  Service Worker: fetch横取り専任                          │
 └──────────────┬──────────────────────────────────────────┘
                │ シグナリングWS（本番・接続確立後30秒で切断）
@@ -210,7 +210,7 @@ proof = HMAC-SHA256( dcKey,
 
 ### 6.2 Service Worker（表示オリジン）
 
-- iframe 発の全リクエストを横取りする。主経路は `/p/<base64url(targetURL)>` 形式。
+- iframe 発の全リクエストを横取りする。主経路は `/p/<base64url(origin)>/<平文パス>` 形式。
 - 書き換え漏れ対策としてキャッチオールを持つ: SW 配下クライアント発で、表示オリジン・コントロールオリジン以外へのリクエストは、その URL 自体を中継対象として扱う（絶対 URL の fetch・サブリソースも拾える）。
 - 横取りしたリクエスト（method / URL / headers / body ストリーム）をブリッジページ経由で親ページへ渡し、応答（status / headers / body ストリーム）から合成レスポンスを返す。
 - HTML レスポンスは §8 の書き換えを通してから返す。CSP・X-Frame-Options 等のヘッダは除去する。
@@ -272,7 +272,7 @@ payload  : length バイト
 
 SW が HTML レスポンスに対して行う。
 
-- URL 属性（href / src / srcset / action / poster / data 等）を対象 URL 基準で解決し `/p/<base64url>` へ書き換え。
+- URL 属性（href / src / srcset / action / poster / data 等）を対象 URL 基準で解決し `/p/<base64url(origin)>/<平文パス>` へ書き換え。
 - `<base>` の除去または書き換え。CSS 内 `url()`・`@import` の書き換え（外部 CSS ファイルも対象）。
 - 先頭に注入フック（§6.3）の `<script>` を挿入。
 - CSP メタタグ・ヘッダ、X-Frame-Options、COOP/COEP の除去。integrity 属性は書き換えで壊れるため除去。

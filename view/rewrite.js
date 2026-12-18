@@ -80,22 +80,33 @@
     return utf8Decode(bytes);
   }
 
-  // ---- /p/<base64url> 形式 ----
+  // ---- /p/<base64url(origin)>/<平文パス> 形式 ----
+  // 例: https://youtube.com/path/to/file?x=1
+  //   -> /p/<base64url("https://youtube.com")>/path/to/file?x=1
+  // パス・クエリを平文にすることで ./ ../ 等の相対解決がそのまま働く。
+  // 表示オリジン直下の /script.js は SW が現在ページのホスト基準で解決する。
 
   function proxyPath(targetUrl) {
-    return "/p/" + b64urlEncode(targetUrl);
+    var u = new URL(targetUrl);
+    return "/p/" + b64urlEncode(u.origin) + u.pathname + u.search;
   }
 
-  // pathname が /p/<base64url> なら対象 URL 文字列を、そうでなければ null。
+  // pathname が /p/<base64url(origin)>/<パス> なら対象 URL（クエリ無し）を、
+  // そうでなければ null。旧形式 /p/<base64url(全体URL)> も読める。
   function decodeProxyPath(pathname) {
     if (!pathname || pathname.indexOf("/p/") !== 0) return null;
-    var enc = pathname.slice(3);
-    if (!enc || enc.indexOf("/") !== -1) return null;
+    var rest = pathname.slice(3);
+    var slash = rest.indexOf("/");
+    var enc = slash === -1 ? rest : rest.slice(0, slash);
+    var path = slash === -1 ? "" : rest.slice(slash);
+    if (!enc) return null;
     try {
-      var url = b64urlDecode(enc);
-      var u = new URL(url);
+      var decoded = b64urlDecode(enc);
+      var u = new URL(decoded);
       if (u.protocol !== "http:" && u.protocol !== "https:") return null;
-      return url;
+      if (decoded === u.origin) return u.origin + (path || "/");
+      if (!path) return decoded; // 旧形式
+      return null;
     } catch (e) {
       return null;
     }
