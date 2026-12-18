@@ -45,6 +45,7 @@ const STUN = [
 // ---- 状態 ----
 let mode = "prod"; // "prod" | "demo"
 let bridgeReady = false;
+let pendingNavUrl = null; // bridge 準備前の遷移を保留
 let currentTargetUrl = "";
 let urlBarEditing = false;
 
@@ -716,6 +717,11 @@ window.addEventListener("message", (ev) => {
   const msg = ev.data || {};
   if (msg.kind === "bridge-ready") {
     bridgeReady = true;
+    if (pendingNavUrl) {
+      const url = pendingNavUrl;
+      pendingNavUrl = null;
+      navigate(url);
+    }
   } else if (msg.kind === "proxy-request") {
     const port = ev.ports && ev.ports[0];
     if (port) handleProxyRequest(msg, port);
@@ -810,6 +816,11 @@ function normalizeUrl(input) {
 function navigate(url) {
   currentTargetUrl = url;
   els.urlBar.value = url;
+  if (!bridgeReady) {
+    // SW 未有効のまま遷移すると fallback ページになるため保留する
+    pendingNavUrl = url;
+    return;
+  }
   try {
     const u = new URL(url);
     els.view.src = VIEW_ORIGIN + "/p/" + b64urlFromString(u.origin) +

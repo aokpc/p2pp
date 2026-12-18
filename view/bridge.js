@@ -38,12 +38,18 @@
   }
 
   function waitActive(registration) {
-    if (registration.active) return Promise.resolve(registration);
+    // 更新中の SW があれば有効化まで待つ。旧 SW のまま接続すると
+    // 新しい URL 形式等を解釈できず fallback 表示になる。
     var worker = registration.installing || registration.waiting;
-    if (!worker) return navigator.serviceWorker.ready;
+    if (!worker) {
+      if (registration.active) return Promise.resolve(registration);
+      return navigator.serviceWorker.ready;
+    }
     return new Promise(function (resolve) {
       worker.addEventListener("statechange", function () {
-        if (worker.state === "activated" || registration.active) resolve(registration);
+        if (worker.state === "activated" || worker.state === "redundant") {
+          resolve(registration);
+        }
       });
     });
   }
@@ -68,7 +74,11 @@
     return;
   }
 
-  navigator.serviceWorker.register("/sw.js", { scope: "/" })
+  navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" })
+    .then(function (registration) {
+      return registration.update().catch(function () { /* noop */ })
+        .then(function () { return registration; });
+    })
     .then(waitActive)
     .then(function (registration) {
       if (!connectToSw(registration)) {

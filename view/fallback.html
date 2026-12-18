@@ -20,10 +20,20 @@
     el.textContent = "Service Worker: このブラウザは対応していません。";
     return;
   }
-  navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(function () {
-    return navigator.serviceWorker.ready;
+  navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" }).then(function (reg) {
+    return reg.update().catch(function () {}).then(function () {
+      return navigator.serviceWorker.ready;
+    });
   }).then(function () {
     el.textContent = "Service Worker: 登録済み。コントロールページから接続し直してください。";
+    // SW 有効化前に開かれた場合: 制御下に入ったら一度だけ再読み込みする
+    var key = "p2p-fallback-reload:" + location.href;
+    var last = 0;
+    try { last = Number(sessionStorage.getItem(key) || 0); } catch (e) {}
+    if (navigator.serviceWorker.controller && Date.now() - last > 10000) {
+      try { sessionStorage.setItem(key, String(Date.now())); } catch (e) {}
+      location.reload();
+    }
   }).catch(function (err) {
     el.textContent = "Service Worker: 登録失敗（" + err + "）";
   });
