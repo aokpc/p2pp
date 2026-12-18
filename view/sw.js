@@ -17,6 +17,7 @@ const STATIC_PATHS = new Set([
 
 let bridgePort = null;      // bridge ページとの MessageChannel port
 let controlOrigin = null;   // bridge-connect で受け取る
+let clientInfo = null;      // bridge ページ（window）の UA/言語。SW 内 navigator が空の Safari 対策
 let reqSeq = 0;
 const clientTargets = new Map(); // clientId -> 対象 URL（同一オリジン相対リクエストの解決用）
 
@@ -51,6 +52,7 @@ self.addEventListener("message", (event) => {
     if (!event.ports || !event.ports[0]) return;
     bridgePort = event.ports[0];
     controlOrigin = d.controlOrigin || null;
+    clientInfo = d.clientInfo || null;
     bridgePort.onmessage = (ev) => {
       const m = ev.data || {};
       if (m.kind === "history") forwardHistory(m.dir);
@@ -98,6 +100,17 @@ self.addEventListener("fetch", (event) => {
 async function handleFetch(event) {
   const req = event.request;
   const url = new URL(req.url);
+
+  if (url.origin === VIEW_ORIGIN && url.pathname === "/__headers_echo") {
+    return new Response(JSON.stringify({
+      swVersion: "headers-echo-1",
+      headers: [...req.headers.entries()],
+      swUserAgent: navigator.userAgent || null,
+      swLanguages: navigator.languages || null,
+      clientInfo,
+      hasDecompressionStream: typeof DecompressionStream !== "undefined",
+    }, null, 2), { headers: { "Content-Type": "application/json" } });
+  }
 
   if (url.origin === VIEW_ORIGIN) {
     const target = R.decodeProxyPath(url.pathname);
@@ -241,13 +254,17 @@ async function proxyRequest(event, targetUrl) {
   if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
     headers.push(["accept-encoding", ACCEPT_ENCODING]);
   }
-  // Safari の SW では User-Agent / Accept-Language が headers に現れないため補う
-  if (!headers.some(([k]) => k.toLowerCase() === "user-agent") && navigator.userAgent) {
-    headers.push(["user-agent", navigator.userAgent]);
+  // Safari の SW では User-Agent / Accept-Language が headers に現れないため補う。
+  // SW 内 navigator も空の場合があるので bridge ページから受け取った値を優先する
+  const ua = (clientInfo && clientInfo.userAgent) || navigator.userAgent;
+  if (!headers.some(([k]) => k.toLowerCase() === "user-agent") && ua) {
+    headers.push(["user-agent", ua]);
   }
   if (!headers.some(([k]) => k.toLowerCase() === "accept-language")) {
-    const langs = (navigator.languages && navigator.languages.length)
-      ? navigator.languages : [navigator.language].filter(Boolean);
+    const langs = (clientInfo && clientInfo.languages && clientInfo.languages.length)
+      ? clientInfo.languages
+      : (navigator.languages && navigator.languages.length)
+        ? navigator.languages : [navigator.language].filter(Boolean);
     if (langs.length) {
       headers.push(["accept-language",
         langs.map((l, i) => i === 0 ? l : `${l};q=${Math.max(0.1, 1 - i * 0.1).toFixed(1)}`).join(",")]);

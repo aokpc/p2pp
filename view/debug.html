@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ja"><meta charset="utf-8"><title>proxy debug</title>
+<body style="font-family:monospace;white-space:pre-wrap">
+<script>
+(async () => {
+  const out = [];
+  out.push("window UA: " + navigator.userAgent);
+  out.push("window languages: " + JSON.stringify(navigator.languages));
+  try {
+    const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
+    await reg.update().catch(() => {});
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      out.push("SW not controlling yet, reload this page");
+    } else {
+      const r = await fetch("/__headers_echo", { headers: { "x-debug": "1" } });
+      out.push(await r.text());
+    }
+  } catch (e) { out.push("error: " + e); }
+  document.body.textContent = out.join("\n");
+})();
+</script>

@@ -30,7 +30,14 @@
       postToParent(ev.data, ev.ports && ev.ports.length ? Array.prototype.slice.call(ev.ports) : []);
     };
     active.postMessage(
-      { kind: "bridge-connect", controlOrigin: controlOrigin },
+      {
+        kind: "bridge-connect",
+        controlOrigin: controlOrigin,
+        clientInfo: {
+          userAgent: navigator.userAgent,
+          languages: navigator.languages ? Array.prototype.slice.call(navigator.languages) : [],
+        },
+      },
       [channel.port2]
     );
     postToParent({ kind: "bridge-ready" });
