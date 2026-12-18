@@ -162,28 +162,11 @@ async function proxyRequest(event, targetUrl) {
   const req = event.request;
   const isDocument = req.destination === "document" || req.destination === "iframe";
 
-  // Google検索の reCAPTCHA(/sorry/) 回避: 基本HTML版(gbv=1)で開く
-  try {
-    const tu = new URL(targetUrl);
-    const isGoogle = /(^|\.)google\.[a-z.]+$/.test(tu.hostname);
-    if (isGoogle && isDocument && tu.pathname === "/sorry/") {
-      const cont = tu.searchParams.get("continue") || "";
-      let q = "";
-      try { q = new URL(cont).searchParams.get("q") || ""; } catch { /* ignore */ }
-      const dest = "https://www.google.com/search?gbv=1&q=" + encodeURIComponent(q);
-      return new Response(null, {
-        status: 302,
-        headers: { Location: R.proxyPath(dest) },
-      });
-    }
-    if (isGoogle && isDocument && tu.pathname === "/search" &&
-        !tu.searchParams.has("gbv")) {
-      tu.searchParams.set("gbv", "1");
-      targetUrl = tu.toString();
-    }
-  } catch { /* ignore */ }
-
-  // reCAPTCHA 抑制: スクリプト/iframe/API を中継せずスタブを返す
+  // reCAPTCHA は中継せず Google から直接読ませる。
+  // 中継すると anchor iframe のオリジンが表示オリジンになり、
+  // grecaptcha 本体の postMessage オリジン検証（google.com 前提）が
+  // 失敗して読み込みエラーになる。co（埋め込み元オリジン）は
+  // 対象サイトのオリジンに書き換え、sitekey のドメイン検証を通す。
   try {
     const tu = new URL(targetUrl);
     const isRecaptcha =
@@ -191,15 +174,11 @@ async function proxyRequest(event, targetUrl) {
         tu.hostname === "recaptcha.net") && tu.pathname.startsWith("/recaptcha/")) ||
       (tu.hostname === "www.gstatic.com" && tu.pathname.startsWith("/recaptcha/"));
     if (isRecaptcha) {
-      if (req.destination === "script" || tu.pathname.endsWith(".js")) {
-        return new Response("/* recaptcha suppressed */",
-          { status: 200, headers: { "Content-Type": "text/javascript" } });
+      if (tu.searchParams.has("co")) {
+        const pageOrigin = pageOriginFor(event) || "https://www.google.com";
+        tu.searchParams.set("co", btoa(pageOrigin + ":443"));
       }
-      if (isDocument) {
-        return new Response("<!DOCTYPE html><title></title>",
-          { status: 200, headers: { "Content-Type": "text/html" } });
-      }
-      return new Response(null, { status: 204 });
+      return Response.redirect(tu.toString(), 302);
     }
   } catch { /* ignore */ }
 
