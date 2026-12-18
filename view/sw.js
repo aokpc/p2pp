@@ -254,6 +254,13 @@ async function proxyRequest(event, targetUrl) {
   if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
     headers.push(["accept-encoding", ACCEPT_ENCODING]);
   }
+  // 空値で入っている UA/言語は欠けているものとして扱う（Safari のドキュメント遷移）
+  for (let i = headers.length - 1; i >= 0; i--) {
+    const lk = headers[i][0].toLowerCase();
+    if ((lk === "user-agent" || lk === "accept-language") && !String(headers[i][1]).trim()) {
+      headers.splice(i, 1);
+    }
+  }
   // Safari の SW では User-Agent / Accept-Language が headers に現れないため補う。
   // SW 内 navigator も空の場合があるので bridge ページから受け取った値を優先する
   const ua = (clientInfo && clientInfo.userAgent) || navigator.userAgent;
