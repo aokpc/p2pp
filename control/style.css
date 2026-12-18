@@ -25,7 +25,7 @@ button { padding: 4px 10px; cursor: pointer; }
 #url-form { flex: 1; display: flex; }
 #url-bar { flex: 1; }
 main { flex: 1; display: flex; }
-#view { flex: 1; border: none; width: 100%; }
+#view { flex: 1; border: none; width: 100%; background: #fff; }
 #bridge { display: none; }
 @media (prefers-color-scheme: dark) {
   body { background: #1e1e1e; color: #eee; }

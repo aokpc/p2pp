@@ -492,7 +492,7 @@ async function connectProd() {
           await startHello(localFp, remoteFp);
           transportReady = true;
           settled = true;
-          setStatus("接続中（本番）", "ok");
+          setStatus("接続中（agent）", "ok");
           setConnectedUi(true);
         } catch (e) {
           fail(e.message || "相互認証に失敗しました");
