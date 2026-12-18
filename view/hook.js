@@ -465,6 +465,26 @@
     return origWindowOpen.apply(window, arguments);
   };
 
+  // ---- サイト側 SW 登録の無効化 ----
+  // 表示オリジンにサイトの SW が登録されるとプロキシ SW と競合し、
+  // オフライン表示や通信断の原因になるため登録を拒否する
+  try {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = function () {
+        return Promise.reject(new Error("service worker disabled by proxy"));
+      };
+      navigator.serviceWorker.getRegistration = function () {
+        return Promise.resolve(undefined);
+      };
+      navigator.serviceWorker.getRegistrations = function () {
+        return Promise.resolve([]);
+      };
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    Object.defineProperty(navigator, "onLine", { get: function () { return true; } });
+  } catch (e) { /* ignore */ }
+
   // ---- history ----
   ["pushState", "replaceState"].forEach(function (name) {
     var orig = history[name];
