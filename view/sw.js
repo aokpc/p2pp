@@ -174,7 +174,7 @@ async function proxyRequest(event, targetUrl) {
         lk === "proxy-connection" || lk === "te" || lk === "trailer" ||
         lk === "transfer-encoding" || lk === "upgrade") continue;
     if (lk === "accept-encoding") {
-      headers.push([k, "gzip, deflate, br"]);
+      headers.push([k, "gzip, deflate"]);
       continue;
     }
     if (lk === "referer") {
@@ -194,7 +194,7 @@ async function proxyRequest(event, targetUrl) {
     headers.push([k, v]);
   }
   if (!headers.some(([k]) => k.toLowerCase() === "accept-encoding")) {
-    headers.push(["accept-encoding", "gzip, deflate, br"]);
+    headers.push(["accept-encoding", "gzip, deflate"]);
   }
   // Referer は headers に現れないことがあるため request.referrer から補う
   if (!headers.some(([k]) => k.toLowerCase() === "referer") && req.referrer) {
@@ -265,15 +265,32 @@ async function proxyRequest(event, targetUrl) {
   const contentType = (respHeaders.find(([k]) => k.toLowerCase() === "content-type") || [])[1] || "";
   const noBody = req.method === "HEAD" || status === 204 || status === 205 || status === 304;
   const contentEncoding =
-    (respHeaders.find(([k]) => k.toLowerCase() === "content-encoding") || [])[1] || "";
-  // 圧縮されたまま届いた本文は UTF-8 として読めない（文字化け）ため書き換えず素通しし、
-  // ブラウザに復号させる
+    ((respHeaders.find(([k]) => k.toLowerCase() === "content-encoding") || [])[1] || "")
+      .toLowerCase().trim();
+  // 圧縮本文は SW 側でも復号する（旧 agent が圧縮のまま渡しても文字化けしない）。
+  // SW が組み立てた Response はブラウザが自動復号しないため必須。
+  const decompressFormat =
+    (contentEncoding === "gzip" || contentEncoding === "x-gzip") ? "gzip"
+    : contentEncoding === "deflate" ? "deflate" : null;
+  const canDecompress = !!decompressFormat && typeof DecompressionStream !== "undefined";
   const wantRewrite = !noBody && status >= 200 && status < 300 &&
-    (!contentEncoding || contentEncoding.toLowerCase() === "identity") &&
+    (!contentEncoding || contentEncoding === "identity" || canDecompress) &&
     (R.isHtmlContentType(contentType) || R.isCssContentType(contentType));
 
-  const makeHeaders = (rewritten) =>
-    R.filterResponseHeaders(respHeaders, { targetUrl, viewOrigin: VIEW_ORIGIN, rewritten });
+  const makeHeaders = (rewritten) => {
+    let hs = R.filterResponseHeaders(respHeaders,
+      { targetUrl, viewOrigin: VIEW_ORIGIN, rewritten: rewritten || canDecompress });
+    if (rewritten) {
+      // 本文は UTF-8 で出し直すため charset を合わせる
+      hs = hs.map(([k, v]) => k.toLowerCase() === "content-type"
+        ? [k, v.replace(/;\s*charset=[^;]*/i, "") + "; charset=utf-8"] : [k, v]);
+    }
+    return hs;
+  };
+  const bodyStream = () => {
+    const raw = streamFromPort(port, []);
+    return canDecompress ? raw.pipeThrough(new DecompressionStream(decompressFormat)) : raw;
+  };
 
   if (noBody) {
     // 残りのメッセージは読み捨てる
@@ -283,14 +300,16 @@ async function proxyRequest(event, targetUrl) {
 
   if (wantRewrite) {
     // 全量バッファ（上限超過時は素通しストリームへ切替）
-    const buffered = await collectUntil(port, REWRITE_LIMIT);
+    const buffered = await collectStream(bodyStream(), REWRITE_LIMIT);
     if (buffered.complete) {
-      const text = new TextDecoder("utf-8").decode(concatChunks(buffered.chunks));
+      const bytes = concatChunks(buffered.chunks);
+      const text = decodeText(bytes, contentType);
       let out;
       if (R.isHtmlContentType(contentType)) {
         let hookSource = "";
         try { hookSource = await loadHookSource(); } catch { /* hook 無しで続行 */ }
         out = R.rewriteHtml(text, { targetUrl, viewOrigin: VIEW_ORIGIN, hookSource });
+        out = out.replace(/(<meta\b[^>]*charset\s*=\s*["']?)[^"'\s;>]+/i, "$1utf-8");
       } else {
         out = R.rewriteCss(text, targetUrl, VIEW_ORIGIN);
       }
@@ -299,13 +318,10 @@ async function proxyRequest(event, targetUrl) {
     if (buffered.error) {
       return errorResponse(502, "中継エラー", buffered.error, isDocument);
     }
-    // 上限超過: バッファ済み分 + 続きをストリームで素通し（hook 無し）
-    const stream = streamFromPort(port, buffered.chunks);
-    return new Response(stream, { status, statusText, headers: makeHeaders(false) });
+    return new Response(buffered.stream, { status, statusText, headers: makeHeaders(false) });
   }
 
-  const stream = streamFromPort(port, []);
-  return new Response(stream, { status, statusText, headers: makeHeaders(false) });
+  return new Response(bodyStream(), { status, statusText, headers: makeHeaders(false) });
 }
 
 function concatChunks(chunks) {
@@ -316,26 +332,52 @@ function concatChunks(chunks) {
   return out;
 }
 
-// port から end まで、または limit 超過まで集める。
-function collectUntil(port, limit) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    let total = 0;
-    port.onmessage = (ev) => {
-      const d = ev.data || {};
-      if (d.t === "data") {
-        const chunk = new Uint8Array(d.chunk);
-        chunks.push(chunk);
-        total += chunk.byteLength;
-        try { port.postMessage({ t: "consumed", bytes: chunk.byteLength }); } catch { /* ignore */ }
-        if (total > limit) resolve({ complete: false, chunks });
-      } else if (d.t === "end") {
-        resolve({ complete: true, chunks });
-      } else if (d.t === "error") {
-        resolve({ complete: false, chunks, error: `${d.code || "error"}: ${d.message || ""}` });
+// charset を判定してテキスト化（Shift_JIS 等の非 UTF-8 ページ対策）
+function decodeText(bytes, contentType) {
+  let label = null;
+  const m = /charset\s*=\s*"?([^";\s]+)/i.exec(contentType || "");
+  if (m) label = m[1];
+  if (!label) {
+    const head = new TextDecoder("latin1").decode(bytes.subarray(0, 2048));
+    const mm = /<meta\b[^>]*charset\s*=\s*["']?([^"'\s;>]+)/i.exec(head);
+    if (mm) label = mm[1];
+  }
+  try {
+    return new TextDecoder(label || "utf-8").decode(bytes);
+  } catch {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+}
+
+// ストリームから limit まで集める。超過時は残りを含むストリームを返す。
+async function collectStream(stream, limit) {
+  const reader = stream.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return { complete: true, chunks };
+      chunks.push(value);
+      total += value.byteLength;
+      if (total > limit) {
+        const rest = new ReadableStream({
+          start(controller) {
+            for (const c of chunks) controller.enqueue(c);
+          },
+          async pull(controller) {
+            const r = await reader.read();
+            if (r.done) controller.close();
+            else controller.enqueue(r.value);
+          },
+          cancel() { reader.cancel().catch(() => {}); },
+        });
+        return { complete: false, chunks, stream: rest };
       }
-    };
-  });
+    }
+  } catch (e) {
+    return { complete: false, chunks, error: String(e && e.message || e) };
+  }
 }
 
 // port の data/end/error を ReadableStream 化。prefix は先に流す。

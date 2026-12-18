@@ -46,6 +46,15 @@ const upstream = http.createServer((req, res) => {
   } else if (u.pathname === "/big") {
     res.writeHead(200, { "content-type": "application/octet-stream" });
     res.end(Buffer.alloc(900 * 1024, 0x62));
+  } else if (u.pathname === "/sjis") {
+    // Shift_JIS の「こんにちは」
+    const body = Buffer.concat([
+      Buffer.from('<meta charset="shift_jis"><h1 id="sjis">', "latin1"),
+      Buffer.from([0x82,0xb1,0x82,0xf1,0x82,0xc9,0x82,0xbf,0x82,0xcd]),
+      Buffer.from("</h1>", "latin1"),
+    ]);
+    res.writeHead(200, { "content-type": "text/html; charset=shift_jis" });
+    res.end(body);
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -135,7 +144,7 @@ try {
   check("request header relayed", hdr.req && hdr.req["x-req-test"] === "req-ok",
     JSON.stringify(hdr.req && hdr.req["x-req-test"]));
   check("response header relayed", hdr.resp === "resp-ok", String(hdr.resp));
-  check("accept-encoding normalized", hdr.req && hdr.req["accept-encoding"] === "gzip, deflate, br", String(hdr.req && hdr.req["accept-encoding"]));
+  check("accept-encoding normalized", hdr.req && hdr.req["accept-encoding"] === "gzip, deflate", String(hdr.req && hdr.req["accept-encoding"]));
   check("sec-fetch-site dropped", hdr.req && !("sec-fetch-site" in hdr.req));
   check("origin is page origin", hdr.req && hdr.req.origin === "http://127.0.0.1:8890",
     String(hdr.req && hdr.req.origin));
@@ -148,6 +157,12 @@ try {
     return buf.byteLength;
   }).catch(() => -1);
   check("large body credit flow", bigLen === 900 * 1024, String(bigLen));
+
+  const sjis = await frame.locator("body").evaluate(async () => {
+    const r = await fetch("/sjis");
+    return await r.text();
+  }).catch(() => "");
+  check("shift_jis decoded", sjis.includes("こんにちは"), sjis.slice(0, 60));
 
   await frame.locator("#link2").click();
   await frame.locator("h1").filter({ hasText: "page2-content" })
