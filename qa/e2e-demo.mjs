@@ -40,6 +40,9 @@ const upstream = http.createServer((req, res) => {
   } else if (u.pathname === "/api") {
     res.writeHead(200, { "content-type": "text/plain" });
     res.end("pong");
+  } else if (u.pathname === "/echo-headers") {
+    res.writeHead(200, { "content-type": "application/json", "x-resp-test": "resp-ok" });
+    res.end(JSON.stringify(req.headers));
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -121,6 +124,20 @@ try {
 
   const urlBar = await page.inputValue("#url-bar");
   check("url bar follows", urlBar.includes("8890"), urlBar);
+
+  const hdr = await frame.locator("body").evaluate(async () => {
+    const r = await fetch("/echo-headers", { method: "POST", headers: { "x-req-test": "req-ok" } });
+    return { resp: r.headers.get("x-resp-test"), req: await r.json() };
+  }).catch((e) => ({ error: String(e) }));
+  check("request header relayed", hdr.req && hdr.req["x-req-test"] === "req-ok",
+    JSON.stringify(hdr.req && hdr.req["x-req-test"]));
+  check("response header relayed", hdr.resp === "resp-ok", String(hdr.resp));
+  check("accept-encoding dropped", hdr.req && !("accept-encoding" in hdr.req));
+  check("sec-fetch-site dropped", hdr.req && !("sec-fetch-site" in hdr.req));
+  check("origin is page origin", hdr.req && hdr.req.origin === "http://127.0.0.1:8890",
+    String(hdr.req && hdr.req.origin));
+  check("referer decoded", hdr.req && String(hdr.req.referer || "").startsWith("http://127.0.0.1:8890"),
+    String(hdr.req && hdr.req.referer));
 
   await frame.locator("#link2").click();
   await frame.locator("h1").filter({ hasText: "page2-content" })

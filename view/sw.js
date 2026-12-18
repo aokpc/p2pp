@@ -156,11 +156,23 @@ async function proxyRequest(event, targetUrl) {
       "コントロールページから接続してください。bridge が接続されていません。", isDocument);
   }
 
-  // ヘッダ整形: Cookie は agent jar 管理のため送らない。Referer/Origin は対象基準へ。
+  // ヘッダ整形:
+  // - Cookie は agent jar 管理のため送らない
+  // - Referer は対象 URL に復号、Origin は「ページの」オリジンに直す
+  //   （対象オリジンにするとクロスオリジン fetch で誤る）
+  // - Accept-Encoding は落として identity で受け、HTML/CSS 書き換えを常に可能にする
+  //   （圧縮本文は書き換えできず hook も入らない）
+  // - Sec-Fetch-Site は表示オリジン基準で計算されていて上流には誤りなので落とす
+  // - hop-by-hop は中継先で再構成されるため送らない
+  const pageTarget = (event.clientId && clientTargets.get(event.clientId)) ||
+    (event.resultingClientId && clientTargets.get(event.resultingClientId)) || null;
   const headers = [];
   for (const [k, v] of req.headers.entries()) {
     const lk = k.toLowerCase();
-    if (lk === "cookie") continue;
+    if (lk === "cookie" || lk === "accept-encoding" || lk === "sec-fetch-site" ||
+        lk === "host" || lk === "connection" || lk === "keep-alive" ||
+        lk === "proxy-connection" || lk === "te" || lk === "trailer" ||
+        lk === "transfer-encoding" || lk === "upgrade") continue;
     if (lk === "referer") {
       try {
         const ru = new URL(v);
@@ -170,10 +182,29 @@ async function proxyRequest(event, targetUrl) {
       continue;
     }
     if (lk === "origin") {
-      headers.push([k, new URL(targetUrl).origin]);
+      let pageOrigin = null;
+      try { pageOrigin = pageTarget ? new URL(pageTarget).origin : null; } catch { /* noop */ }
+      headers.push([k, pageOrigin || new URL(targetUrl).origin]);
       continue;
     }
     headers.push([k, v]);
+  }
+  // Referer は headers に現れないことがあるため request.referrer から補う
+  if (!headers.some(([k]) => k.toLowerCase() === "referer") && req.referrer) {
+    try {
+      const ru = new URL(req.referrer);
+      const rt = R.decodeProxyPath(ru.pathname);
+      if (rt) headers.push(["referer", rt + ru.search]);
+    } catch { /* noop */ }
+  }
+
+  // Origin も headers に現れないことがある。ブラウザが付ける条件
+  // （POST 等 / CORS）ではページオリジンで補う
+  if (!headers.some(([k]) => k.toLowerCase() === "origin") &&
+      (req.mode === "cors" || !["GET", "HEAD"].includes(req.method))) {
+    let pageOrigin = null;
+    try { pageOrigin = pageTarget ? new URL(pageTarget).origin : null; } catch { /* noop */ }
+    headers.push(["origin", pageOrigin || new URL(targetUrl).origin]);
   }
 
   const channel = new MessageChannel();
