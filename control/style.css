@@ -37,3 +37,5 @@ main { flex: 1; display: flex; }
   .status.ok { color: #7dd87d; }
   .status.err { color: #ff8a80; }
 }
+
+#download-agent { margin-left: auto; font-size: 0.85em; white-space: nowrap; }
