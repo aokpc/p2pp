@@ -642,10 +642,26 @@ function handleProxyRequest(msg, port) {
     return;
   }
   const st = allocStream("http", port);
+  // UA/言語の最終補完（SW が古い/欠けている場合の保険。window の navigator は確実）
+  const reqHeaders = (msg.headers || []).filter(([k, v]) => {
+    const lk = String(k).toLowerCase();
+    return !((lk === "user-agent" || lk === "accept-language") && !String(v).trim());
+  });
+  if (!reqHeaders.some(([k]) => String(k).toLowerCase() === "user-agent")) {
+    reqHeaders.push(["user-agent", navigator.userAgent]);
+  }
+  if (!reqHeaders.some(([k]) => String(k).toLowerCase() === "accept-language")) {
+    const langs = navigator.languages && navigator.languages.length
+      ? navigator.languages : [navigator.language].filter(Boolean);
+    if (langs.length) {
+      reqHeaders.push(["accept-language",
+        langs.map((l, i) => i === 0 ? l : `${l};q=${Math.max(0.1, 1 - i * 0.1).toFixed(1)}`).join(",")]);
+    }
+  }
   sendFrame(encodeJsonFrame(st.id, T.HTTP_HEAD, {
     method: msg.method || "GET",
     url: msg.url,
-    headers: msg.headers || [],
+    headers: reqHeaders,
   }));
   // 受信側クレジットを明示的に付与（HEAD の後。先送りすると agent が
   // unknown-stream で RST する場合がある）
