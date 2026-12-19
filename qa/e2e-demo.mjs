@@ -68,6 +68,24 @@ const upstream = http.createServer((req, res) => {
       <script>document.getElementById("sf").addEventListener("submit",function(e){
         e.preventDefault();
         location.href="https://search.example.invalid/search?q=test";});</script>`);
+  } else if (u.pathname === "/formaction") {
+    // JS がプロパティで formAction を絶対 URL に設定するケース
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<title>FormAction</title>
+      <form method="get"><input name="q" value="fa">
+      <button type="submit" id="go">go</button></form>
+      <script>document.getElementById("go").formAction =
+        "https://search.example.invalid/fa";</script>`);
+  } else if (u.pathname === "/formsubmit") {
+    // innerHTML で作ったフォームを form.submit() で送るケース（submit イベント不発）
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<title>FormSubmit</title><div id="box"></div>
+      <button id="go">go</button>
+      <script>document.getElementById("go").addEventListener("click", function () {
+        document.getElementById("box").innerHTML =
+          '<form id="f" method="get" action="https://search.example.invalid/fs">' +
+          '<input name="q" value="fs"></form>';
+        document.getElementById("f").submit(); });</script>`);
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -208,6 +226,25 @@ try {
   await page.waitForTimeout(4000);
   const jsnavHook = (await page.inputValue("#url-bar")).includes("search.example.invalid");
   check("cross-origin GET form relayed", jsnavHook, String(jsnavHook));
+
+  // formAction プロパティで設定された絶対 URL も SW を通るか
+  await page.fill("#url-bar", "http://127.0.0.1:8890/formaction");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#go").waitFor({ timeout: 15000 }).catch(() => {});
+  await frame.locator("#go").click().catch(() => {});
+  await page.waitForTimeout(4000);
+  const faHook = (await page.inputValue("#url-bar")).includes("search.example.invalid/fa");
+  check("formAction property relayed", faHook, await page.inputValue("#url-bar"));
+
+  // innerHTML フォームの form.submit() も SW を通るか
+  await page.fill("#url-bar", "http://127.0.0.1:8890/formsubmit");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#go").waitFor({ timeout: 15000 }).catch(() => {});
+  await frame.locator("#go").click().catch(() => {});
+  await page.waitForTimeout(4000);
+  const fsHook = (await page.inputValue("#url-bar")).includes("search.example.invalid/fs");
+  check("form.submit() relayed", fsHook, await page.inputValue("#url-bar"));
+
   await page.fill("#url-bar", "http://127.0.0.1:8890/");
   await page.press("#url-bar", "Enter");
   await frame.locator("#link2").waitFor({ timeout: 15000 }).catch(() => {});

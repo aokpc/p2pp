@@ -404,6 +404,8 @@
   wrapUrlProperty(window.HTMLLinkElement && HTMLLinkElement.prototype, "href");
   wrapUrlProperty(window.HTMLAnchorElement && HTMLAnchorElement.prototype, "href");
   wrapUrlProperty(window.HTMLFormElement && HTMLFormElement.prototype, "action");
+  wrapUrlProperty(window.HTMLButtonElement && HTMLButtonElement.prototype, "formAction");
+  wrapUrlProperty(window.HTMLInputElement && HTMLInputElement.prototype, "formAction");
 
   var URL_ATTRS = { href: 1, src: 1, action: 1, poster: 1, formaction: 1, data: 1, background: 1, cite: 1 };
   function rewriteSrcset(value) {
@@ -451,15 +453,25 @@
   document.addEventListener("submit", function (ev) {
     var form = ev.target;
     if (!form || form.tagName !== "FORM") return;
-    var action = form.getAttribute("action") || currentTarget;
+    // submitter の formaction / formmethod が form 側より優先される
+    var submitter = ev.submitter || null;
+    var fa = submitter && submitter.getAttribute
+      ? submitter.getAttribute("formaction") : null;
+    var action = fa || form.getAttribute("action") || currentTarget;
     var p = toProxy(action);
     if (p) form.setAttribute("action", p);
+    if (fa && p) submitter.setAttribute("formaction", p);
+    if (submitter && submitter.removeAttribute) {
+      submitter.removeAttribute("formtarget");
+    }
     form.removeAttribute("target");
     // クロスオリジン GET フォーム（検索等）はサイト側 JS が
     // location.href で絶対 URL へ飛ばすことがあり、その遷移は SW を通らない。
     // 先に横取りしてプロキシ経由の遷移に置き換える。
     try {
-      var method = (form.getAttribute("method") || "get").toLowerCase();
+      var method = ((submitter && submitter.getAttribute
+        ? submitter.getAttribute("formmethod") : null) ||
+        form.getAttribute("method") || "get").toLowerCase();
       var actionUrl = new URL(resolveTarget(action) || action, currentTarget);
       var curOrigin = new URL(currentTarget).origin;
       if (method === "get" && p && actionUrl.origin !== curOrigin &&
@@ -467,7 +479,10 @@
         ev.preventDefault();
         ev.stopPropagation();
         var params = new URLSearchParams();
-        new FormData(form).forEach(function (v, k) {
+        var fd;
+        try { fd = new FormData(form, submitter || undefined); }
+        catch (e2) { fd = new FormData(form); }
+        fd.forEach(function (v, k) {
           if (typeof v === "string") params.append(k, v);
         });
         actionUrl.search = params.toString();
