@@ -166,6 +166,16 @@ try {
   }).catch(() => "");
   check("shift_jis decoded", sjis.includes("こんにちは"), sjis.slice(0, 60));
 
+  // reCAPTCHA anchor（co付き）は中継せず Google 直読みへ 302 される
+  const rcType = await frame.locator("body").evaluate(async () => {
+    const b64 = (s) => btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    const url = "/p/" + b64("https://www.google.com") +
+      "/recaptcha/api2/anchor?co=" + encodeURIComponent(btoa("https://example.invalid:443"));
+    const r = await fetch(url, { redirect: "manual" });
+    return r.type;
+  }).catch((e) => "ERR " + e.message);
+  check("recaptcha anchor redirects direct", rcType === "opaqueredirect", rcType);
+
   await frame.locator("#link2").click();
   await frame.locator("h1").filter({ hasText: "page2-content" })
     .waitFor({ timeout: 15000 }).catch(() => {});

@@ -158,6 +158,24 @@ function errorResponse(status, title, message, isDocument) {
   return new Response(message, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
 }
 
+// リクエスト元ページの対象オリジン（clientTargets 優先、無ければ referrer の /p/ 復号）
+function pageOriginFor(event) {
+  const t = (event.clientId && clientTargets.get(event.clientId)) ||
+    (event.resultingClientId && clientTargets.get(event.resultingClientId)) || null;
+  if (t) {
+    try { return new URL(t).origin; } catch { /* fallthrough */ }
+  }
+  try {
+    const ref = event.request && event.request.referrer;
+    if (ref) {
+      const ru = new URL(ref);
+      const rt = R.decodeProxyPath(ru.pathname);
+      if (rt) return new URL(rt).origin;
+    }
+  } catch { /* ignore */ }
+  return null;
+}
+
 async function proxyRequest(event, targetUrl) {
   const req = event.request;
   const isDocument = req.destination === "document" || req.destination === "iframe";
