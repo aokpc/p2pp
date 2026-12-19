@@ -55,6 +55,11 @@ const upstream = http.createServer((req, res) => {
     ]);
     res.writeHead(200, { "content-type": "text/html; charset=shift_jis" });
     res.end(body);
+  } else if (u.pathname === "/xfo") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8",
+      "x-frame-options": "DENY",
+      "content-security-policy": "frame-ancestors 'none'" });
+    res.end("<title>XFO</title><h1 id=\"xfo\">xfo-page</h1>");
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -175,6 +180,17 @@ try {
     return r.type;
   }).catch((e) => "ERR " + e.message);
   check("recaptcha anchor redirects direct", rcType === "opaqueredirect", rcType);
+
+
+  // X-Frame-Options: DENY / CSP frame-ancestors 付きページも iframe 表示できる
+  await page.fill("#url-bar", "http://127.0.0.1:8890/xfo");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#xfo").waitFor({ timeout: 15000 }).catch(() => {});
+  const xfoText = await frame.locator("#xfo").textContent().catch(() => "");
+  check("x-frame-options stripped", xfoText === "xfo-page", xfoText);
+  await page.fill("#url-bar", "http://127.0.0.1:8890/");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#link2").waitFor({ timeout: 15000 }).catch(() => {});
 
   await frame.locator("#link2").click();
   await frame.locator("h1").filter({ hasText: "page2-content" })
