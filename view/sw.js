@@ -192,13 +192,18 @@ async function proxyRequest(event, targetUrl) {
         tu.hostname === "recaptcha.net") && tu.pathname.startsWith("/recaptcha/")) ||
       (tu.hostname === "www.gstatic.com" && tu.pathname.startsWith("/recaptcha/"));
     if (isRecaptcha) {
+      if (tu.searchParams.has("co")) {
+        const pageOrigin = pageOriginFor(event) || "https://www.google.com";
+        // 本体の co 形式に合わせ、base64 のパディング = は . に置く
+        const co = btoa(pageOrigin + ":443").replace(/=+$/, ".");
+        if (tu.searchParams.get("co") !== co) {
+          tu.searchParams.set("co", co);
+          return Response.redirect(tu.toString(), 302);
+        }
+      }
       // 既に Google へ直接向いているリクエスト（キャッチオール経由）は素通し。
       // ここで 302 すると同一 URL へのリダイレクトを SW が再横取りして無限ループになる
       if (new URL(req.url).origin === tu.origin) return fetch(req);
-      if (tu.searchParams.has("co")) {
-        const pageOrigin = pageOriginFor(event) || "https://www.google.com";
-        tu.searchParams.set("co", btoa(pageOrigin + ":443"));
-      }
       return Response.redirect(tu.toString(), 302);
     }
   } catch { /* ignore */ }
