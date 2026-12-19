@@ -455,6 +455,26 @@
     var p = toProxy(action);
     if (p) form.setAttribute("action", p);
     form.removeAttribute("target");
+    // クロスオリジン GET フォーム（検索等）はサイト側 JS が
+    // location.href で絶対 URL へ飛ばすことがあり、その遷移は SW を通らない。
+    // 先に横取りしてプロキシ経由の遷移に置き換える。
+    try {
+      var method = (form.getAttribute("method") || "get").toLowerCase();
+      var actionUrl = new URL(resolveTarget(action) || action, currentTarget);
+      var curOrigin = new URL(currentTarget).origin;
+      if (method === "get" && p && actionUrl.origin !== curOrigin &&
+          actionUrl.origin !== viewOrigin) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        var params = new URLSearchParams();
+        new FormData(form).forEach(function (v, k) {
+          if (typeof v === "string") params.append(k, v);
+        });
+        actionUrl.search = params.toString();
+        var dest = toProxy(actionUrl.href);
+        if (dest) location.assign(dest);
+      }
+    } catch (e) { /* ignore */ }
   }, true);
 
   var origWindowOpen = window.open;

@@ -60,6 +60,14 @@ const upstream = http.createServer((req, res) => {
       "x-frame-options": "DENY",
       "content-security-policy": "frame-ancestors 'none'" });
     res.end("<title>XFO</title><h1 id=\"xfo\">xfo-page</h1>");
+  } else if (u.pathname === "/jsnav") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    res.end(`<title>JSNav</title>
+      <form id="sf" action="https://search.example.invalid/search" method="get">
+      <input name="q" value="test"><button type="submit" id="go">go</button></form>
+      <script>document.getElementById("sf").addEventListener("submit",function(e){
+        e.preventDefault();
+        location.href="https://search.example.invalid/search?q=test";});</script>`);
   } else if (u.pathname === "/page2") {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end("<title>Page2</title><h1>page2-content</h1>");
@@ -188,6 +196,18 @@ try {
   await frame.locator("#xfo").waitFor({ timeout: 15000 }).catch(() => {});
   const xfoText = await frame.locator("#xfo").textContent().catch(() => "");
   check("x-frame-options stripped", xfoText === "xfo-page", xfoText);
+  await page.fill("#url-bar", "http://127.0.0.1:8890/");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#link2").waitFor({ timeout: 15000 }).catch(() => {});
+
+  // location.href による絶対URL遷移も SW キャッチオールで中継されるか
+  await page.fill("#url-bar", "http://127.0.0.1:8890/jsnav");
+  await page.press("#url-bar", "Enter");
+  await frame.locator("#go").waitFor({ timeout: 15000 }).catch(() => {});
+  await frame.locator("#go").click().catch(() => {});
+  await page.waitForTimeout(4000);
+  const jsnavHook = (await page.inputValue("#url-bar")).includes("search.example.invalid");
+  check("cross-origin GET form relayed", jsnavHook, String(jsnavHook));
   await page.fill("#url-bar", "http://127.0.0.1:8890/");
   await page.press("#url-bar", "Enter");
   await frame.locator("#link2").waitFor({ timeout: 15000 }).catch(() => {});
