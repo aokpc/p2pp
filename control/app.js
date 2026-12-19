@@ -24,7 +24,7 @@ const els = {
   connectBtn: $("connect-btn"), disconnectBtn: $("disconnect-btn"),
   reconnectBtn: $("reconnect-btn"),
   status: $("status"), demoTime: $("demo-time"),
-  backBtn: $("back-btn"), forwardBtn: $("forward-btn"), reloadBtn: $("reload-btn"),
+  backBtn: $("back-btn"), forwardBtn: $("forward-btn"), reloadBtn: $("reload-btn"), swReloadBtn: $("sw-reload-btn"),
   urlForm: $("url-form"), urlBar: $("url-bar"),
   view: $("view"), bridge: $("bridge"),
 };
@@ -892,6 +892,24 @@ els.forwardBtn.addEventListener("click", () => {
 });
 els.reloadBtn.addEventListener("click", () => {
   if (currentTargetUrl) navigate(currentTargetUrl);
+});
+els.swReloadBtn.addEventListener("click", () => {
+  // bridge に SW 更新確認＋再接続を依頼し、bridge-ready 後に現在ページを再遷移する
+  bridgeReady = false;
+  if (currentTargetUrl) pendingNavUrl = currentTargetUrl;
+  setStatus("SW更新中…");
+  if (els.bridge.contentWindow) {
+    els.bridge.contentWindow.postMessage({ kind: "sw-force-reload" }, VIEW_ORIGIN);
+  }
+  // bridge-ready が来ない場合の保険
+  setTimeout(() => {
+    if (!bridgeReady && pendingNavUrl) {
+      const url = pendingNavUrl;
+      pendingNavUrl = null;
+      bridgeReady = true;
+      navigate(url);
+    }
+  }, 5000);
 });
 
 restoreSavedInputs();

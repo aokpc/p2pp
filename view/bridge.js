@@ -71,6 +71,17 @@
     if (d.kind === "history" && swPort) {
       swPort.postMessage({ kind: "history", dir: d.dir });
     }
+    if (d.kind === "sw-force-reload" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistration("/").then(function (reg) {
+        if (!reg) return navigator.serviceWorker.ready;
+        return reg.update().catch(function () { /* noop */ }).then(function () { return reg; });
+      }).then(waitActive).then(function (reg) {
+        if (reg && reg.waiting) reg.waiting.postMessage({ kind: "skip-waiting" });
+        if (!connectToSw(reg)) {
+          return navigator.serviceWorker.ready.then(connectToSw);
+        }
+      }).catch(function () { /* ignore */ });
+    }
   });
 
   window.addEventListener("beforeunload", function () {

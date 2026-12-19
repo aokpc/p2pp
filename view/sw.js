@@ -44,6 +44,10 @@ self.addEventListener("message", (event) => {
   const d = event.data || {};
   const sourceUrl = event.source && event.source.url ? new URL(event.source.url) : null;
 
+  if (d.kind === "skip-waiting") {
+    self.skipWaiting();
+    return;
+  }
   if (d.kind === "bridge-connect") {
     // ブリッジページからのみ受け付ける
     // Pages の clean URL で /bridge.html は /bridge に 308 されるため両方許可
